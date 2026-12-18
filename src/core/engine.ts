@@ -10,7 +10,7 @@ import { formatDuration, nowIso } from '../util/time.js';
 import { commandAllowed, compareWithBaseline, defaultAllowedCommands, runCheck } from './checks.js';
 import { detect } from './detect.js';
 import * as git from './git.js';
-import { type DiffFinding, isBlocking, scanIntegrity } from './integrity.js';
+import { DIFF_INCOMPLETE, type DiffFinding, isBlocking, scanIntegrity } from './integrity.js';
 import { buildLedger, deferBlockedDependents, nextRunnable, setStatus } from './ledger.js';
 import { type ScopeFinding, isManifest, scanScope } from './scope.js';
 import type { SessionStore } from './session.js';
@@ -226,7 +226,7 @@ export class Engine {
   /** Keep rejected or interrupted work as a patch, then return the worktree to the last checkpoint. */
   private async shelve(label: string): Promise<string | undefined> {
     await git.stageAll(this.cwd);
-    const patch = (await git.git(this.cwd, ['diff', '--cached', '--binary', this.checkpoint])).stdout;
+    const patch = patchText(await git.git(this.cwd, ['diff', '--cached', '--binary', this.checkpoint], { maxOutputBytes: git.scanLimits.diffChars }));
     let file: string | undefined;
     if (patch.trim() !== '') {
       ensureDir(this.store.evidenceDir);
@@ -279,7 +279,7 @@ export class Engine {
       if (head && (await git.isAncestor(ws.path, ws.lastCheckpoint, head))) {
         // A commit exists that the ledger never recorded (a crash between commit and save).
         // Keep it as a patch and return to the last recorded checkpoint so nothing is applied twice.
-        const patch = (await git.git(ws.path, ['diff', '--binary', ws.lastCheckpoint, head])).stdout;
+        const patch = patchText(await git.git(ws.path, ['diff', '--binary', ws.lastCheckpoint, head], { maxOutputBytes: git.scanLimits.diffChars }));
         ensureDir(this.store.evidenceDir);
         const name = `unrecorded-${head.slice(0, 8)}.patch`;
         writeFileSync(join(this.store.evidenceDir, name), redact(patch), 'utf8');
@@ -628,8 +628,10 @@ export class Engine {
       return { kind: 'retry', feedback: [`You reported "${result.claim}" but no files in scope were changed.${scopeNote} Implement the requirement, or report blocked with the reason.`] };
     }
 
-    const diff = await git.diffText(this.cwd, this.checkpoint);
-    attempt.diffHash = sha256(diff);
+    const scanned = await git.diffForScan(this.cwd, this.checkpoint);
+    const diff = scanned.text;
+    // A diff too long to read whole is told apart from another by its per-file line counts as well.
+    attempt.diffHash = sha256(scanned.complete ? diff : `${diff}\n${JSON.stringify(files)}`);
     if (state.diffHashes.has(attempt.diffHash)) {
       attempt.outcome = 'stuck';
       return { kind: 'stop', reason: 'Stopped: the agent produced the same change again after it was rejected.' };
@@ -637,10 +639,16 @@ export class Engine {
     state.diffHashes.add(attempt.diffHash);
 
     // 2. Integrity: was anything changed to make checks pass rather than to make the code right?
-    const integrity = scanIntegrity({ files, diff, packageJson: await this.packageJsonChange(files, this.checkpoint) });
+    const integrity = scanIntegrity({
+      files,
+      diff,
+      ...(scanned.complete ? {} : { incompleteAt: scanned.limit }),
+      packageJson: await this.packageJsonChange(files, this.checkpoint),
+    });
     const cumulative = await git.changedFiles(this.cwd, this.session.repo.baseCommit);
     const overLimit = scanScope({ files: cumulative, config: { ...this.session.config, protectedPaths: [], allowedPaths: [] }, requirements: [], manifests: [] }).filter((f) => f.severity === 'high');
-    const blocking = [...integrity.filter(isBlocking), ...overLimit];
+    // A diff that could not be read whole is not a reason to reject the change; it limits how far the change can be verified.
+    const blocking = [...integrity.filter((f) => isBlocking(f) && f.rule !== DIFF_INCOMPLETE), ...overLimit];
     if (blocking.length > 0) {
       attempt.outcome = 'integrity_rejected';
       for (const f of integrity) this.recordDiffFinding(f, req.id);
@@ -694,6 +702,11 @@ export class Engine {
       const before = this.session.baseline.find((b) => b.checkId === run.checkId);
       return !run.passed && !before?.tests && !(before?.unavailable && run.unavailable);
     });
+    // A failing check whose output was too long to keep every test result may hide a new failure in what was dropped.
+    const unreadable = runs.filter((run) => {
+      const before = this.session.baseline.find((b) => b.checkId === run.checkId);
+      return !run.passed && !uncomparable.includes(run) && (run.outputIncomplete || before?.outputIncomplete);
+    });
     for (const run of runs) {
       const regressed = regressions.some((r) => r.checkId === run.checkId && r.kind !== 'fewer-tests');
       const base = toEvidence(run);
@@ -707,7 +720,9 @@ export class Engine {
             ? `${base.summary}: no regressions`
             : uncomparable.includes(run)
               ? `${base.summary}: cannot be compared (it was already failing before the session and reported no test results)`
-              : `${base.summary}: no new failures (it was already failing before the session)`,
+              : unreadable.includes(run)
+                ? `${base.summary}: cannot be compared completely (it was already failing before the session, and its output was too long to read every test result)`
+                : `${base.summary}: no new failures (it was already failing before the session)`,
       });
     }
     req.evidence.push(...evidence);
@@ -731,23 +746,33 @@ export class Engine {
     attempt.commit = commit;
     for (const e of evidence) e.commit = commit;
     req.changedFiles = [...new Set([...req.changedFiles, ...files.map((f) => f.path)])];
-    for (const f of integrity) this.recordDiffFinding(f, req.id);
     for (const finding of this.session.findings) {
       if (finding.requirementId === req.id && finding.resolution === 'open' && isBlocking(finding) && finding.source === 'integrity') finding.resolution = 'corrected';
     }
+    // Recorded after the earlier attempts' findings are settled, so a diff-incomplete finding for this change stays open.
+    for (const f of integrity) this.recordDiffFinding(f, req.id);
     for (const regression of regressions.filter((r) => r.kind === 'fewer-tests')) {
       this.addFinding({ source: 'regression', rule: 'fewer-tests', severity: 'medium', message: regression.detail, requirementId: req.id });
     }
 
     const commandSpecs = req.verification.filter((v) => v.kind === 'command');
     const manualSpecs = req.verification.filter((v) => v.kind === 'manual');
-    if (commandSpecs.length > 0 && manualSpecs.length === 0 && uncomparable.length > 0) {
-      attempt.outcome = 'partially_verified';
-      setStatus(
-        req,
-        'partially_verified',
-        `Its acceptance checks passed, but ${uncomparable.map((r) => r.name).join(', ')} was already failing before the session without readable test results, so new failures there cannot be ruled out.`,
+    // Evidence that could not be read completely caps the requirement below verified, with the reason.
+    const caveats: string[] = [];
+    if (uncomparable.length > 0) {
+      caveats.push(`${uncomparable.map((r) => r.name).join(', ')} was already failing before the session without readable test results, so new failures there cannot be ruled out`);
+    }
+    if (unreadable.length > 0) {
+      caveats.push(`${unreadable.map((r) => r.name).join(', ')} was already failing and printed more output than could be read in full, so new failures there cannot be ruled out`);
+    }
+    if (!scanned.complete) {
+      caveats.push(
+        `its change was too large for the integrity scan to read completely (over ${scanned.limit.toLocaleString('en-US')} characters), so a weakened test in the unread part cannot be ruled out`,
       );
+    }
+    if (commandSpecs.length > 0 && manualSpecs.length === 0 && caveats.length > 0) {
+      attempt.outcome = 'partially_verified';
+      setStatus(req, 'partially_verified', `Its acceptance checks passed, but ${caveats.join('; and ')}.`);
     } else if (commandSpecs.length > 0 && manualSpecs.length === 0) {
       attempt.outcome = 'verified';
       setStatus(req, 'verified', `All ${commandSpecs.length} acceptance check${commandSpecs.length === 1 ? '' : 's'} passed when run by the engine, with no regressions against the baseline.`);
@@ -899,11 +924,28 @@ export class Engine {
     await git.stageAll(this.cwd);
     const base = this.session.repo.baseCommit;
     const files = await git.changedFiles(this.cwd, base, this.checkpoint);
-    const diff = await git.diffText(this.cwd, base, this.checkpoint);
-    for (const f of scanIntegrity({ files, diff, packageJson: await this.packageJsonChange(files, base) })) {
+    const scanned = await git.diffForScan(this.cwd, base, this.checkpoint);
+    const branchFindings = scanIntegrity({
+      files,
+      diff: scanned.text,
+      ...(scanned.complete ? {} : { incompleteAt: scanned.limit }),
+      packageJson: await this.packageJsonChange(files, base),
+    });
+    for (const f of branchFindings) {
       const owner = this.session.requirements.find((r) => f.file && r.changedFiles.includes(f.file));
-      const known = this.session.findings.some((x) => x.rule === f.rule && x.file === f.file);
+      const known = this.session.findings.some((x) => x.rule === f.rule && x.file === f.file && (f.rule !== DIFF_INCOMPLETE || x.resolution === 'open'));
       if (!known) this.recordDiffFinding(f, owner?.id);
+    }
+    if (!scanned.complete) {
+      for (const req of this.session.requirements) {
+        if (req.status === 'verified') {
+          setStatus(
+            req,
+            'partially_verified',
+            `The finished branch's diff was too large for the integrity scan to read completely (over ${scanned.limit.toLocaleString('en-US')} characters), so a weakened test in the unread part cannot be ruled out.`,
+          );
+        }
+      }
     }
     for (const finding of this.session.findings) {
       if (finding.resolution !== 'open' || !isBlocking(finding) || !finding.file) continue;
@@ -1066,6 +1108,12 @@ export class Engine {
       this.session.originalCheckout = { untouched: false, detail: `Could not compare the checkout: ${(err as Error).message}` };
     }
   }
+}
+
+/** A saved patch, marked as unusable when it was too large to keep whole. */
+function patchText(result: { stdout: string; stdoutTruncated?: boolean }): string {
+  if (!result.stdoutTruncated) return result.stdout;
+  return `# This patch was too large to save in full: its middle is left out, so it cannot be applied as it stands.\n${result.stdout}`;
 }
 
 function describeRun(run: CheckRun): string {

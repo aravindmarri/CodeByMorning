@@ -337,13 +337,29 @@ function scriptLines(lines: string[]): Map<string, string> {
 export interface IntegrityInput {
   files: ChangedFile[];
   diff: string;
+  /**
+   * Set when `diff` is not the whole diff: it was longer than this many characters, and only the
+   * file sections that were read whole are in `diff`. The scan then reports `diff-incomplete`.
+   */
+  incompleteAt?: number;
   /** Contents of package.json before and after, when it changed. */
   packageJson?: { before?: string; after?: string };
 }
 
+/** The rule reported when the diff could not be read completely, so a clean scan proves nothing. */
+export const DIFF_INCOMPLETE = 'diff-incomplete';
+
 /** Look for changes that make checks pass without making the code right. */
 export function scanIntegrity(input: IntegrityInput): DiffFinding[] {
   const findings: DiffFinding[] = [];
+  if (input.incompleteAt !== undefined) {
+    findings.push({
+      source: 'integrity',
+      rule: DIFF_INCOMPLETE,
+      severity: 'high',
+      message: `The diff is longer than the ${input.incompleteAt.toLocaleString('en-US')} characters that can be scanned, so part of it was not checked. Weakened tests, suppressions or secrets in that part cannot be ruled out.`,
+    });
+  }
   const diffs = new Map(parseDiff(input.diff).map((d) => [d.path, d]));
 
   // Test declarations and assertions added anywhere among the test files, so a test that moved

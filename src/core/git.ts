@@ -76,12 +76,13 @@ function assertLinkedWorktree(cwd: string): void {
   }
 }
 
-export async function git(cwd: string, args: string[], options: { allowFail?: boolean; input?: string } = {}): Promise<RunResult> {
+export async function git(cwd: string, args: string[], options: { allowFail?: boolean; input?: string; maxOutputBytes?: number } = {}): Promise<RunResult> {
   assertGitFileIntact(cwd);
   const result = await run('git', [...HARDENING, ...args], {
     cwd,
     timeoutMs: 120_000,
     ...(options.input !== undefined ? { input: options.input } : {}),
+    ...(options.maxOutputBytes !== undefined ? { maxOutputBytes: options.maxOutputBytes } : {}),
     env: gitEnv(),
   });
   if (result.spawnError) throw new GitError(`git could not be started: ${result.spawnError}`, result);
@@ -214,13 +215,31 @@ export interface ChangedFile {
   diffSuppressed?: boolean;
 }
 
+/**
+ * How much of a diff, in characters, is read for scanning. Output beyond this is not held in
+ * memory: the middle is dropped as it streams and the result says it is incomplete.
+ */
+export const scanLimits = { diffChars: 32_000_000 };
+
+/** Thrown when a listing the scans depend on is too large to read completely. */
+export class OutputTooLargeError extends GitError {}
+
+/** Run a git command whose whole output is needed; refuse to return part of it. */
+async function complete(cwd: string, args: string[], what: string): Promise<string> {
+  const result = await git(cwd, args, { maxOutputBytes: scanLimits.diffChars });
+  if (result.stdoutTruncated) {
+    throw new OutputTooLargeError(`${what} is longer than the ${scanLimits.diffChars.toLocaleString('en-US')} characters that can be read, so the change cannot be checked completely.`, result);
+  }
+  return result.stdout;
+}
+
 /** Files that differ between `base` and the staged state (or between two commits when `head` is given). */
 export async function changedFiles(cwd: string, base: string, head?: string): Promise<ChangedFile[]> {
   const range = head ? [base, head] : ['--cached', base];
-  const names = (await git(cwd, ['diff', '--name-status', '-z', '-M', ...range])).stdout.split('\0').filter(Boolean);
+  const names = (await complete(cwd, ['diff', '--name-status', '-z', '-M', ...range], 'The list of changed files')).split('\0').filter(Boolean);
   const stats = new Map<string, { added: number; deleted: number; binary?: boolean; diffSuppressed?: boolean }>();
   // Renames are detected the same way in both listings, so a moved file counts only the lines that changed in it.
-  const numstat = (await git(cwd, ['diff', '--numstat', '-z', '-M', ...range])).stdout.split('\0');
+  const numstat = (await complete(cwd, ['diff', '--numstat', '-z', '-M', ...range], 'The list of changed lines per file')).split('\0');
   for (let i = 0; i < numstat.length; i++) {
     const line = numstat[i];
     if (!line) continue;
@@ -241,7 +260,9 @@ export async function changedFiles(cwd: string, base: string, head?: string): Pr
     for (let i = 0; i + 2 < attrs.length; i += 3) {
       const entry = stats.get(attrs[i] as string);
       if (!entry || attrs[i + 2] !== 'unset') continue;
-      const patch = (await git(cwd, ['diff', '--text', '--no-textconv', '--no-renames', '-U0', ...range, '--', attrs[i] as string], { allowFail: true })).stdout.split('\n');
+      const patch = (
+        await git(cwd, ['diff', '--text', '--no-textconv', '--no-renames', '-U0', ...range, '--', attrs[i] as string], { allowFail: true, maxOutputBytes: scanLimits.diffChars })
+      ).stdout.split('\n');
       const body = patch.slice(patch.findIndex((line) => line.startsWith('@@')));
       const count = (sign: string) => (body[0]?.startsWith('@@') ? body.filter((line) => line.startsWith(sign)).length : 0);
       stats.set(attrs[i] as string, { added: count('+'), deleted: count('-'), diffSuppressed: true });
@@ -264,11 +285,39 @@ export async function changedFiles(cwd: string, base: string, head?: string): Pr
   return files;
 }
 
-export async function diffText(cwd: string, base: string, head?: string, paths: string[] = []): Promise<string> {
+export interface ScanDiff {
+  /** Whole file sections of the diff. When `complete` is false, the sections that did not fit are missing. */
+  text: string;
+  /** False when the diff was longer than `scanLimits.diffChars`, so part of it was never read. */
+  complete: boolean;
+  /** The limit that applied, in characters. */
+  limit: number;
+}
+
+/**
+ * The `-U0` diff the integrity scans read. A diff longer than the limit is cut while it streams; what
+ * is returned then holds only file sections that were read whole, and `complete` is false so the
+ * caller can say the scan did not cover everything instead of reporting a clean result.
+ */
+export async function diffForScan(cwd: string, base: string, head?: string, paths: string[] = []): Promise<ScanDiff> {
   const range = head ? [base, head] : ['--cached', base];
   const args = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '-U0', '--no-renames', ...range];
   if (paths.length > 0) args.push('--', ...paths);
-  return (await git(cwd, args)).stdout;
+  const limit = scanLimits.diffChars;
+  const result = await git(cwd, args, { maxOutputBytes: limit });
+  if (!result.stdoutTruncated || !result.stdoutParts) return { text: result.stdout, complete: true, limit };
+  const { head: start, tail: end } = result.stdoutParts;
+  const lastHeader = start.lastIndexOf('\ndiff --git ');
+  const firstHeader = end.startsWith('diff --git ') ? 0 : end.indexOf('\ndiff --git ');
+  const text = (lastHeader === -1 ? '' : start.slice(0, lastHeader + 1)) + (firstHeader === -1 ? '' : end.slice(firstHeader === 0 ? 0 : firstHeader + 1));
+  return { text, complete: false, limit };
+}
+
+/** The `-U0` diff as text. Throws `OutputTooLargeError` rather than return part of a diff that is too long to read. */
+export async function diffText(cwd: string, base: string, head?: string, paths: string[] = []): Promise<string> {
+  const scanned = await diffForScan(cwd, base, head, paths);
+  if (!scanned.complete) throw new OutputTooLargeError(`The diff is longer than the ${scanned.limit.toLocaleString('en-US')} characters that can be read.`);
+  return scanned.text;
 }
 
 export async function fullDiff(cwd: string, base: string, head: string, paths: string[] = []): Promise<string> {
