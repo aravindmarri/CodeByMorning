@@ -5,18 +5,22 @@ import { matchesAny } from '../util/glob.js';
 /** Shell commands an unattended agent has no business running. Best effort: this is a guard rail, not a sandbox. */
 const DENIED_COMMANDS = [
     { re: /\bgit\s+(?:-\S+\s+)*(?:push|commit|checkout|switch|reset|merge|rebase|worktree|clean|stash|tag|remote|config)\b/, why: 'git history, branches and remotes are managed by CodeByMorning' },
+    { re: /\bgit\b.*\s(?:--output(?:=|\s|$)|--no-index\b|--ext-diff\b|-c\s|--exec-path|--upload-pack|--receive-pack)/, why: 'this git option can write files or run other programs' },
     { re: /\bgit\s+branch\s+-[dDmM]\b/, why: 'branches are managed by CodeByMorning' },
     { re: /\bgh\s+\S+/, why: 'GitHub operations are left to the developer' },
     { re: /\b(?:npm|pnpm|yarn|bun)\s+publish\b|\bdotnet\s+nuget\s+push\b|\bcargo\s+publish\b|\btwine\s+upload\b|\bdocker\s+push\b/, why: 'publishing is never automatic' },
     {
-        re: /\b(?:kubectl|helm)\s+(?:apply|delete|upgrade|install|rollout)\b|\bterraform\s+(?:apply|destroy)\b|\b(?:vercel|netlify|firebase|flyctl|fly|heroku|az|aws|gcloud)\s+.*\b(?:deploy|--prod|publish|release)\b/,
+        re: /\b(?:kubectl|helm)\s+(?:apply|delete|upgrade|install|rollout)\b|\bterraform\s+(?:apply|destroy)\b|\b(?:vercel|netlify|firebase|flyctl|fly|heroku|az|aws|gcloud)\s+.*(?:\bdeploy\b|--prod\b|\bpublish\b|\brelease\b)/,
         why: 'deployments are never automatic',
     },
     {
         re: /\b(?:curl|wget|iwr|Invoke-WebRequest|Invoke-RestMethod|irm)\b[^|\n]*\|\s*(?:sudo\s+)?(?:sh|bash|zsh|iex|Invoke-Expression|node|python3?)\b/i,
         why: 'piping a download into an interpreter runs untrusted code',
     },
-    { re: /\brm\s+(?:-[a-zA-Z]*\s+)*-[a-zA-Z]*r[a-zA-Z]*\s+(?:-[a-zA-Z]*\s+)*["']?(?:\/|~|\$HOME|\.\.|[A-Za-z]:[\\/])(?:["'\s]|$)/, why: 'recursive deletion outside the worktree' },
+    {
+        re: /\brm\s+(?:-[a-zA-Z]*\s+)*-[a-zA-Z]*r[a-zA-Z]*\s+(?:-[a-zA-Z]*\s+)*["']?(?:\/(?:["'\s*]|$)|~|\$HOME|\.\.|[A-Za-z]:[\\/]|\/(?:etc|usr|var|home|bin|opt|root|Users|System|Library)\b)/,
+        why: 'recursive deletion outside the worktree',
+    },
     { re: /\bRemove-Item\b.*-Recurse\b.*(?:\s|["'])(?:[A-Za-z]:[\\/]|~|\.\.|\$HOME|\$env:)/i, why: 'recursive deletion outside the worktree' },
     { re: /\b(?:DROP|TRUNCATE)\s+(?:TABLE|DATABASE|SCHEMA)\b/i, why: 'destructive database statements are never automatic' },
     { re: /\bsudo\b|\bchmod\s+-R\s+777\b|\bformat\s+[A-Za-z]:/i, why: 'privileged or destructive system commands are not allowed' },
@@ -59,12 +63,13 @@ export async function runGuardHook(sessionDir) {
     let reason;
     try {
         const rules = JSON.parse(readFileSync(join(sessionDir ?? '', 'guard.json'), 'utf8'));
+        if (typeof rules.worktree !== 'string' || !Array.isArray(rules.protectedPaths) || !Array.isArray(rules.allowedPaths))
+            throw new Error('incomplete rules');
         reason = evaluateGuard(JSON.parse(text), rules);
     }
     catch {
-        // If the guard cannot read its inputs it stays out of the way. The engine still
-        // reverts out-of-scope changes after every attempt, which is the real enforcement.
-        return 0;
+        // Fail closed: a guard that cannot read its rules must not wave tool calls through.
+        reason = 'CodeByMorning: the session guard could not read its rules, so this tool call is denied. Report the requirement as blocked.';
     }
     if (reason) {
         process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));

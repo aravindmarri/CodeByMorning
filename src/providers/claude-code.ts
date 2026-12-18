@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ReviewVerdict } from '../core/types.js';
+import { scrubEnv } from '../util/env.js';
 import { ensureDir, packageRoot, toPosix } from '../util/fs.js';
 import { extractJsonObject } from '../util/json.js';
 import { type RunResult, run } from '../util/proc.js';
@@ -116,7 +117,9 @@ export class ClaudeCodeProvider implements Provider {
   async implement(ctx: ProviderContext, input: ImplementInput): Promise<ProviderResult<ImplementOutput>> {
     const config = ctx.session.config;
     const commands = config.allowedCommands.flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
-    const tools = [...WRITE_TOOLS, 'Bash(git status *)', 'Bash(git status)', 'Bash(git diff *)', 'Bash(git diff)', 'Bash(git log *)', ...commands, ...config.provider.extraAllowedTools];
+    // Read-only git in exact forms only: a wildcard would admit options such as --output that write files.
+    const readOnlyGit = ['Bash(git status)', 'Bash(git status --short)', 'Bash(git diff)', 'Bash(git diff --stat)', 'Bash(git log --oneline -20)'];
+    const tools = [...WRITE_TOOLS, ...readOnlyGit, ...commands, ...config.provider.extraAllowedTools];
     const prompt = implementPrompt(input, {
       branch: ctx.session.workspace?.branch ?? '',
       protectedPaths: config.protectedPaths,
@@ -194,12 +197,12 @@ export class ClaudeCodeProvider implements Provider {
   }
 
   private childEnv(ctx?: ProviderContext): NodeJS.ProcessEnv {
-    const env: NodeJS.ProcessEnv = { ...process.env };
-    if (!ctx?.session.config.provider.allowApiBilling) {
-      // Without this, a stray API key in the shell would silently bill the API instead of the subscription.
-      for (const name of BILLING_ENV_VARS) delete env[name];
-    }
-    return env;
+    // Credentials in the developer's shell are not handed to an unattended agent. Dropping the
+    // billing variables also stops a stray API key from silently switching the run to metered
+    // API billing; Claude Code then uses its own stored login.
+    const config = ctx?.session.config;
+    const keep = [...(config?.keepEnv ?? []), ...(config?.provider.allowApiBilling ? BILLING_ENV_VARS : [])];
+    return scrubEnv(process.env, keep);
   }
 
   private async spawn(args: string[], options: { cwd?: string; timeoutMs: number; input?: string; ctx?: ProviderContext }): Promise<RunResult> {

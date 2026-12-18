@@ -264,7 +264,14 @@ export class Engine {
         if (!this.session.setupDone && this.session.config.setup.length > 0) {
             for (const command of this.session.config.setup) {
                 this.emit('setup', `Preparing the worktree: ${command}`);
-                const run = await runCheck({ id: `setup-${this.session.config.setup.indexOf(command) + 1}`, name: 'Setup', kind: 'custom', command }, { cwd: this.cwd, phase: 'baseline', evidenceDir: this.store.evidenceDir, label: 'setup', defaultTimeoutSec: this.session.config.limits.checkTimeoutSec });
+                const run = await runCheck({ id: `setup-${this.session.config.setup.indexOf(command) + 1}`, name: 'Setup', kind: 'custom', command }, {
+                    cwd: this.cwd,
+                    phase: 'baseline',
+                    evidenceDir: this.store.evidenceDir,
+                    label: 'setup',
+                    defaultTimeoutSec: this.session.config.limits.checkTimeoutSec,
+                    keepEnv: this.session.config.keepEnv,
+                });
                 if (!run.passed)
                     this.session.planNotes.push(`Setup command "${command}" failed (${describeRun(run)}). Checks may fail for that reason; see ${run.logFile}.`);
             }
@@ -280,7 +287,14 @@ export class Engine {
         this.emit('baseline', `Recording the baseline: ${this.session.checks.map((c) => c.name.toLowerCase()).join(', ')}.`);
         const runs = [];
         for (const check of this.session.checks) {
-            runs.push(await runCheck(check, { cwd: this.cwd, phase: 'baseline', evidenceDir: this.store.evidenceDir, label: 'baseline', defaultTimeoutSec: this.session.config.limits.checkTimeoutSec }));
+            runs.push(await runCheck(check, {
+                cwd: this.cwd,
+                phase: 'baseline',
+                evidenceDir: this.store.evidenceDir,
+                label: 'baseline',
+                defaultTimeoutSec: this.session.config.limits.checkTimeoutSec,
+                keepEnv: this.session.config.keepEnv,
+            }));
         }
         this.session.baseline = runs;
         this.save();
@@ -309,8 +323,11 @@ export class Engine {
                 instructionFiles: detection.instructionFiles,
             });
             this.session.usage.providerCalls++;
-            if (!result.ok)
+            if (!result.ok) {
+                if (result.kind === 'usage_limit')
+                    this.session.usage.usageLimitHits++;
                 throw this.failureToPause(result, 'Planning');
+            }
             this.session.usage.reportedCostUsd += result.costUsd ?? 0;
             raw = result.plan;
             if ((await git.status(this.cwd)).length > 0) {
@@ -343,7 +360,6 @@ export class Engine {
     }
     failureToPause(failure, what) {
         if (failure.kind === 'usage_limit') {
-            this.session.usage.usageLimitHits++;
             return new Paused('usage_limit', `${what} hit the provider's usage limit${failure.resetAt ? ` (resets ${failure.resetAt})` : ''}. Continue with "cbm resume" once it resets.`);
         }
         if (failure.kind === 'unavailable')
@@ -552,7 +568,7 @@ export class Engine {
         for (const spec of req.verification) {
             if (spec.kind !== 'command' || !spec.command)
                 continue;
-            const run = await runCheck({ id: spec.id, name: spec.description, kind: 'custom', command: spec.command }, { cwd: this.cwd, phase: 'attempt', evidenceDir: this.store.evidenceDir, label, defaultTimeoutSec: limits.checkTimeoutSec });
+            const run = await runCheck({ id: spec.id, name: spec.description, kind: 'custom', command: spec.command }, { cwd: this.cwd, phase: 'attempt', evidenceDir: this.store.evidenceDir, label, defaultTimeoutSec: limits.checkTimeoutSec, keepEnv: this.session.config.keepEnv });
             evidence.push(toEvidence(run, spec.id));
             if (!run.passed) {
                 failures.push(`Acceptance check failed: ${spec.command} (${describeRun(run)})\n${this.logTail(run)}`);
@@ -561,7 +577,7 @@ export class Engine {
         }
         const runs = [];
         for (const check of this.session.checks) {
-            runs.push(await runCheck(check, { cwd: this.cwd, phase: 'attempt', evidenceDir: this.store.evidenceDir, label, defaultTimeoutSec: limits.checkTimeoutSec }));
+            runs.push(await runCheck(check, { cwd: this.cwd, phase: 'attempt', evidenceDir: this.store.evidenceDir, label, defaultTimeoutSec: limits.checkTimeoutSec, keepEnv: this.session.config.keepEnv }));
         }
         const regressions = compareWithBaseline(this.session.baseline, runs);
         for (const regression of regressions.filter((r) => r.kind !== 'fewer-tests')) {
@@ -700,7 +716,7 @@ export class Engine {
         const limits = this.session.config.limits;
         const runs = [];
         for (const check of this.session.checks) {
-            runs.push(await runCheck(check, { cwd: this.cwd, phase: 'final', evidenceDir: this.store.evidenceDir, label: 'final', defaultTimeoutSec: limits.checkTimeoutSec }));
+            runs.push(await runCheck(check, { cwd: this.cwd, phase: 'final', evidenceDir: this.store.evidenceDir, label: 'final', defaultTimeoutSec: limits.checkTimeoutSec, keepEnv: this.session.config.keepEnv }));
         }
         this.session.final = runs;
         for (const regression of compareWithBaseline(this.session.baseline, runs)) {
@@ -719,7 +735,7 @@ export class Engine {
             for (const spec of req.verification) {
                 if (spec.kind !== 'command' || !spec.command)
                     continue;
-                const run = await runCheck({ id: spec.id, name: spec.description, kind: 'custom', command: spec.command }, { cwd: this.cwd, phase: 'final', evidenceDir: this.store.evidenceDir, label: `final-${req.id}`, defaultTimeoutSec: limits.checkTimeoutSec });
+                const run = await runCheck({ id: spec.id, name: spec.description, kind: 'custom', command: spec.command }, { cwd: this.cwd, phase: 'final', evidenceDir: this.store.evidenceDir, label: `final-${req.id}`, defaultTimeoutSec: limits.checkTimeoutSec, keepEnv: this.session.config.keepEnv });
                 const evidence = toEvidence(run, spec.id);
                 evidence.commit = this.checkpoint;
                 evidence.summary = `Final re-check: ${evidence.summary}`;

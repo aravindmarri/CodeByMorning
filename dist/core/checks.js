@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { scrubEnv } from '../util/env.js';
 import { ensureDir } from '../util/fs.js';
 import { runShell } from '../util/proc.js';
 import { redact } from '../util/redact.js';
@@ -142,10 +143,13 @@ export function parseTestOutput(raw) {
 }
 const MISSING_TOOL = /is not recognized as an internal or external command|command not found|not found\s*$|No such file or directory|ENOENT/im;
 export async function runCheck(spec, options) {
+    const base = scrubEnv(options.env ?? process.env, options.keepEnv);
+    // A check must behave the same whether or not CodeByMorning itself was started from inside a test runner.
+    delete base.NODE_TEST_CONTEXT;
     const result = await runShell(spec.command, {
         cwd: options.cwd,
         timeoutMs: (spec.timeoutSec ?? options.defaultTimeoutSec) * 1000,
-        env: { ...(options.env ?? process.env), CI: '1', FORCE_COLOR: '0', NO_COLOR: '1' },
+        env: { ...base, CI: '1', FORCE_COLOR: '0', NO_COLOR: '1' },
     });
     ensureDir(options.evidenceDir);
     const logName = `${options.label}-${spec.id}.log`.replace(/[^\w.-]+/g, '_');
@@ -219,24 +223,40 @@ export function compareWithBaseline(baseline, current) {
     }
     return regressions;
 }
-/** Shell operators that would let one "check" smuggle in a second command. */
-const SHELL_OPERATORS = /[;&|`<>\n\r]|\$\(/;
+/** Only these characters may appear in a planned verification command. Everything a shell could expand or chain is left out. */
+const SAFE_COMMAND = /^[A-Za-z0-9 _.\/\\:=@,+\-*[\]"'~]+$/;
+/** Flags that make a runner or interpreter load or execute something other than the project's own tests. */
+const DENIED_FLAGS = /(?:^|\s)(?:--import|--require|-r|--eval|-e|--print|-p|--loader|--experimental-loader|--config|--prefix|--exec|--inspect(?:-brk)?|--env-file|--rootdir|--settings|--logger|--collect|--test-adapter-path)(?:[=\s]|$)/;
 /**
- * Decide whether the engine may run a verification command. It must start with
- * an authorised prefix and contain no shell operators.
+ * Decide whether the engine may run a verification command proposed by a plan.
+ *
+ * A plan can be steered by untrusted repository content, so its commands are
+ * held to a narrow shape: start with an authorised prefix, use only plain
+ * characters (no operators, variable expansion or escapes), avoid flags that
+ * redirect what gets executed, and stay inside the project. A command that is
+ * exactly one of the authorised entries (a check the developer configured) is
+ * trusted as written.
  */
 export function commandAllowed(command, allowedPrefixes) {
     const trimmed = command.trim();
     if (trimmed === '')
         return { allowed: false, reason: 'the command is empty' };
-    if (SHELL_OPERATORS.test(trimmed))
-        return { allowed: false, reason: 'it contains shell operators (; & | < > ` or $())' };
     const normalized = trimmed.replace(/\s+/g, ' ');
-    const ok = allowedPrefixes.some((prefix) => {
-        const p = prefix.trim().replace(/\s+/g, ' ');
-        return p !== '' && (normalized === p || normalized.startsWith(`${p} `));
-    });
-    return ok ? { allowed: true } : { allowed: false, reason: 'it does not start with an authorised command' };
+    const prefixes = allowedPrefixes.map((p) => p.trim().replace(/\s+/g, ' ')).filter((p) => p !== '');
+    if (prefixes.includes(normalized))
+        return { allowed: true };
+    if (!SAFE_COMMAND.test(trimmed)) {
+        return { allowed: false, reason: 'it contains characters a shell could expand or chain (such as ; & | < > $ % ^ ` or parentheses)' };
+    }
+    const prefix = prefixes.find((p) => normalized.startsWith(`${p} `));
+    if (!prefix)
+        return { allowed: false, reason: 'it does not start with an authorised command' };
+    const rest = normalized.slice(prefix.length);
+    if (DENIED_FLAGS.test(rest))
+        return { allowed: false, reason: 'it uses a flag that changes what code gets loaded or executed' };
+    if (/(?:^|[\s"'=])(?:\.\.[\\/]|[\\/]|~|[A-Za-z]:[\\/])/.test(rest))
+        return { allowed: false, reason: 'it refers to a path outside the project' };
+    return { allowed: true };
 }
 /** Prefixes that are safe to run because they are the project's own test and build entry points. */
 export function defaultAllowedCommands(checks, stack) {

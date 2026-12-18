@@ -23,6 +23,7 @@ export const DEFAULT_CONFIG: Config = {
   allowNewDependencies: false,
   checks: [],
   setup: [],
+  keepEnv: [],
   worktreeDir: '.codebymorning/worktrees',
   review: { enabled: true },
   provider: { name: 'claude-code', allowApiBilling: false, extraAllowedTools: [] },
@@ -97,6 +98,7 @@ export function mergeConfig(raw: unknown, base: Config = DEFAULT_CONFIG): Config
       case 'allowedPaths':
       case 'allowedCommands':
       case 'setup':
+      case 'keepEnv':
         config[key] = stringArray(value, key);
         break;
       case 'protectedPaths':
@@ -185,7 +187,7 @@ export function setConfigValue(repoRoot: string, key: string, rawValue: string):
     cursor = cursor[part] as Record<string, unknown>;
   }
   const last = parts[parts.length - 1] as string;
-  const arrayKeys = ['allowedPaths', 'protectedPaths', 'allowedCommands', 'extraAllowedTools', 'setup'];
+  const arrayKeys = ['allowedPaths', 'protectedPaths', 'allowedCommands', 'extraAllowedTools', 'setup', 'keepEnv'];
   cursor[last] = arrayKeys.includes(last) && typeof value === 'string' ? [value] : value;
   const merged = mergeConfig(raw);
   atomicWrite(configPath(repoRoot), `${JSON.stringify(raw, null, 2)}\n`);

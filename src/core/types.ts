@@ -182,6 +182,8 @@ export interface Config {
   checks: CheckSpec[];
   /** Commands run once in the fresh worktree before the baseline (for example "npm ci"). */
   setup: string[];
+  /** Credential-looking variable names that checks and the agent may still see. */
+  keepEnv: string[];
   worktreeDir: string;
   review: { enabled: boolean };
   provider: {
