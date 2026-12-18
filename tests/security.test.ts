@@ -478,6 +478,8 @@ test('arguments are passed to a Windows command wrapper without shell quoting, o
   assert.equal(quoteForCmd(''), '""');
   for (const bad of ['Bash(dotnet build "My App.sln")', '%PATH%', 'a!b', 'line\nbreak']) assert.equal(quoteForCmd(bad), undefined, bad);
 
+  // Wrapper resolution is only used on Windows, where the wrapper's backslash paths are real paths.
+  if (process.platform !== 'win32') return;
   const dir = tempDir('cbm-shim-');
   write(dir, {
     'tool.cmd': '@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\n:start\r\n"%_prog%"  "%dp0%\\node_modules\\tool\\cli.js" %*\r\n',
