@@ -7,7 +7,7 @@ import { Engine, activeMs } from '../core/engine.js';
 import * as git from '../core/git.js';
 import { isBlocking } from '../core/integrity.js';
 import { PlanError, setStatus, summarize } from '../core/ledger.js';
-import { type Level, checkReadiness, snapshotRepo } from '../core/preflight.js';
+import { type Level, checkReadiness, snapshotRepo, startCheck } from '../core/preflight.js';
 import { SessionError, SessionStore, createSession, listSessionIds, openSession } from '../core/session.js';
 import type { Config, Session, SessionEvent } from '../core/types.js';
 import { runDemo } from '../demo/demo.js';
@@ -343,6 +343,13 @@ async function cmdDoctor(args: ParsedArgs): Promise<number> {
   return readiness.ready ? 0 : 1;
 }
 
+/** Refuse to start when the assistant is missing or signed out; print anything else worth knowing. */
+async function checkProvider(provider: Provider, plannedMinutes: number): Promise<void> {
+  const check = startCheck(await provider.health({ plannedMinutes }));
+  if (check.refusal) throw new UsageError(check.refusal);
+  for (const warning of check.warnings) out(`  ${p.warn(p.sym.warn)} ${warning}`);
+}
+
 async function prepareSession(args: ParsedArgs, mode: Session['mode']): Promise<{ store: SessionStore; provider: Provider; plan?: unknown }> {
   const root = await repoRootOrThrow();
   const config = loadConfig(root);
@@ -360,8 +367,7 @@ async function prepareSession(args: ParsedArgs, mode: Session['mode']): Promise<
   const deadline = until ? parseUntil(until) : undefined;
   const planFile = str(args.flags, 'plan');
   const provider = makeProvider(args.flags, str(args.flags, 'provider') ?? config.provider.name, !planFile && !args.flags.focus);
-  const health = await provider.health();
-  if (!health.available) throw new UsageError(`${health.detail}\nRun "cbm doctor" for a full readiness check.`);
+  await checkProvider(provider, config.limits.maxDurationMinutes);
 
   let plan: unknown;
   if (planFile) {
@@ -417,11 +423,13 @@ async function cmdStart(args: ParsedArgs): Promise<number> {
     applyOverrides(session.config, args.flags);
     const until = str(args.flags, 'until');
     if (until) session.deadline = parseUntil(until).toISOString();
+    const provider = makeProvider(args.flags, session.provider.name);
+    await checkProvider(provider, session.config.limits.maxDurationMinutes);
     session.mode = 'overnight';
     store.save(session);
     announce(session);
     if (args.flags.detach) return runDetached(store, args.flags);
-    return runForeground(store, makeProvider(args.flags, session.provider.name));
+    return runForeground(store, provider);
   }
   if (args.flags.detach && (args.flags.focus || str(args.flags, 'plan'))) {
     throw new UsageError('--detach cannot be combined with --plan or --focus. Run "cbm plan" first, then "cbm start --session <id> --detach".');

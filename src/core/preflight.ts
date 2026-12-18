@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
-import { BILLING_ENV_VARS } from '../providers/claude-code.js';
-import type { Provider } from '../providers/types.js';
+import { BILLING_ENV_VARS, UNKNOWN_AUTH_FIX } from '../providers/claude-code.js';
+import type { Provider, ProviderHealth } from '../providers/types.js';
 import { run } from '../util/proc.js';
 import { ConfigError, loadConfig } from './config.js';
 import { type Detection, detect } from './detect.js';
@@ -34,7 +34,24 @@ export async function snapshotRepo(root: string): Promise<RepoSnapshot> {
   return { root, name: basename(root), baseBranch: await git.currentBranch(root), baseCommit: head, dirtyFiles: dirty.files, dirtyFingerprint: dirty.fingerprint };
 }
 
-/** The "before bed" check: everything a developer should know before leaving a session unattended. */
+const SIGN_IN_FIX = 'Run "claude auth login" in a terminal, then run "cbm doctor" again.';
+
+/**
+ * Whether a real session may start, from the provider's health. Only what is certain to fail is refused:
+ * an assistant that is missing or definitely signed out. A sign-in that could not be checked, or that may
+ * lapse during the run, is a warning: the session itself pauses on a sign-in failure and can be resumed.
+ */
+export function startCheck(health: ProviderHealth): { refusal?: string; warnings: string[] } {
+  if (!health.available) return { refusal: `${health.detail}\nRun "cbm doctor" for a full readiness check.`, warnings: [] };
+  const auth = health.auth;
+  if (!auth) return { warnings: [] };
+  if (auth.state === 'signed_out') {
+    return { refusal: `${auth.detail} No session was started.\nRun "claude auth login" in a terminal, then run this command again.`, warnings: [] };
+  }
+  return { warnings: [...(auth.state === 'unknown' ? [`${auth.detail} ${UNKNOWN_AUTH_FIX}`] : []), ...auth.warnings] };
+}
+
+/** The "before bed" check:everything a developer should know before leaving a session unattended. */
 export async function checkReadiness(cwd: string, provider?: Provider): Promise<Readiness> {
   const items: ReadinessItem[] = [];
   const add = (level: Level, label: string, detail: string, fix?: string) => items.push({ level, label, detail, ...(fix ? { fix } : {}) });
@@ -117,13 +134,20 @@ export async function checkReadiness(cwd: string, provider?: Provider): Promise<
 }
 
 async function providerItems(provider: Provider, add: (level: Level, label: string, detail: string, fix?: string) => void, config?: Config): Promise<void> {
-  const health = await provider.health();
+  const health = await provider.health(config ? { plannedMinutes: config.limits.maxDurationMinutes } : {});
   add(
     health.available ? 'ok' : 'fail',
     'AI assistant',
     `${provider.name}${health.version ? ` ${health.version}` : ''}: ${health.detail}`,
     health.available ? undefined : 'Install and sign in to Claude Code, then run "cbm doctor" again.',
   );
+  if (health.auth) {
+    const auth = health.auth;
+    if (auth.state === 'signed_in') add('ok', 'Sign-in', auth.detail);
+    else if (auth.state === 'signed_out') add('fail', 'Sign-in', auth.detail, SIGN_IN_FIX);
+    else add('warn', 'Sign-in', auth.detail, UNKNOWN_AUTH_FIX);
+    for (const warning of auth.warnings) add('warn', 'Sign-in', warning);
+  }
   if (provider.name === 'claude-code') {
     const present = BILLING_ENV_VARS.filter((name) => process.env[name]);
     if (present.length > 0) {

@@ -59,10 +59,36 @@ export interface ReviewOutput {
   costUsd?: number;
 }
 
+/**
+ * What the assistant says about its own sign-in. `unknown` covers an assistant that cannot say (an older
+ * version), output that cannot be read, and no answer in time; it is a warning, never a reason to refuse.
+ */
+export interface AuthStatus {
+  state: 'signed_in' | 'signed_out' | 'unknown';
+  /** One line for people. Never contains account details. */
+  detail: string;
+  /** A coarse category only: how the sign-in is paid for, not who it belongs to. */
+  method?: 'subscription' | 'api_key' | 'other';
+  /** When the stored sign-in says it expires, as an ISO time. */
+  expiresAt?: string;
+  /** Things worth knowing that do not stop a session from starting. */
+  warnings: string[];
+}
+
 export interface ProviderHealth {
+  /** True when the assistant is installed and answers. Says nothing about the sign-in. */
   available: boolean;
   detail: string;
   version?: string;
+  /** Present when the provider can check its sign-in. */
+  auth?: AuthStatus;
+}
+
+export interface HealthOptions {
+  /** The working time the session plans to use, so a sign-in that expires sooner can be flagged. */
+  plannedMinutes?: number;
+  /** How long to wait for each status command. */
+  timeoutMs?: number;
 }
 
 /**
@@ -73,7 +99,7 @@ export interface Provider {
   readonly name: string;
   /** True for scripted providers used by the demo and tests. Always shown in reports. */
   readonly simulated: boolean;
-  health(): Promise<ProviderHealth>;
+  health(options?: HealthOptions): Promise<ProviderHealth>;
   plan(ctx: ProviderContext, input: PlanInput): Promise<ProviderResult<{ plan: unknown; costUsd?: number }>>;
   implement(ctx: ProviderContext, input: ImplementInput): Promise<ProviderResult<ImplementOutput>>;
   review(ctx: ProviderContext, input: ReviewInput): Promise<ProviderResult<ReviewOutput>>;

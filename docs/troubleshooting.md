@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `cbm doctor`. It checks most of what goes wrong before a session starts. It does not check that Claude Code is signed in.
+Start with `cbm doctor`. It checks most of what goes wrong before a session starts, including whether Claude Code says it is signed in. It cannot check that your plan has usage left, that the network will stay up, that the model you chose is available to you, or that the session will finish; see [install.md](install.md#what-a-passing-check-does-not-prove).
 
 ## Installing
 
@@ -12,7 +12,15 @@ Start with `cbm doctor`. It checks most of what goes wrong before a session star
 
 ## Starting a session
 
-**"Claude Code is not signed in".** Run `claude`, then `/login`, then `cbm resume`. The session is paused, not lost.
+**Doctor or `cbm start` says "Claude Code is installed but not signed in".** `claude auth status` reported that it is signed out, so no session was started. Run `claude auth login` (it uses your Claude subscription by default), then run `cbm doctor` or the `cbm start` command again.
+
+**Doctor warns that the sign-in "was not checked".** Your Claude Code has no `claude auth status` command (an older version), its answer could not be read, or it did not answer within 20 seconds. A session still starts. Run `claude` once and check that it answers without asking you to sign in, or update Claude Code.
+
+**Doctor warns that the sign-in expired or expires during the session.** Claude Code reports an expiry time for its stored sign-in, and it has passed or falls inside the session's working-time limit. Claude Code usually renews it by itself. To be safe before a long session, run `claude auth login`.
+
+**Doctor warns about an API key or another provider.** Claude Code is signed in with an API key, or set to use a provider such as Amazon Bedrock or Google Vertex AI, so its use is billed there rather than to a Claude subscription. CodeByMorning runs Claude Code as it is configured and does not change this.
+
+**A session paused with "Claude Code is not signed in".** The sign-in was lost or expired during the session. Run `claude auth login`, then `cbm resume`. The session is paused, not lost.
 
 **Not a git repository, or no commits yet.** A session needs a commit to branch from.
 
@@ -56,4 +64,4 @@ Start with `cbm doctor`. It checks most of what goes wrong before a session star
 
 ## Reporting a bug
 
-Open an issue with the output of `cbm doctor`, the command you ran, and the session's `report/report.json` if there is one. Reports are redacted for common credential formats, but read the file before attaching it.
+Open an issue with the output of `cbm doctor`, the command you ran, and the file written by `cbm report --share` if there was a session. That file leaves out your request, file names, commands, logs and paths; read it before attaching it, and do not attach `report.json`, evidence logs or diffs from a private repository. See [sharing reports](sharing-reports.md).

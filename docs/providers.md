@@ -8,7 +8,7 @@ A provider is the part of CodeByMorning that talks to an AI assistant. The engin
 interface Provider {
   readonly name: string;
   readonly simulated: boolean;
-  health(): Promise<ProviderHealth>;
+  health(options?: { plannedMinutes?: number; timeoutMs?: number }): Promise<ProviderHealth>;
   plan(ctx, input): Promise<ProviderResult<{ plan: unknown }>>;
   implement(ctx, input): Promise<ProviderResult<{ claim: 'complete' | 'partial' | 'blocked'; summary: string; blocker?: string }>>;
   review(ctx, input): Promise<ProviderResult<{ verdicts: ReviewVerdict[]; notes: string[] }>>;
@@ -20,6 +20,8 @@ A successful result may also carry `costUsd`. A failure has a `kind`: `usage_lim
 ## Claude Code
 
 [`src/providers/claude-code.ts`](../src/providers/claude-code.ts) starts a new `claude -p --output-format json` process for each plan, attempt and review, with the prompt on standard input. Each invocation has a fresh context, an explicit tool allow-list, an explicit deny-list, and a settings file that installs the guard hook. Before the first invocation of a run the provider runs the guard command itself, and starts no assistant if the guard does not deny a `git push`. It uses whatever sign-in Claude Code already has.
+
+`health()` runs `claude --version`, then, when `claude --help` lists an `auth` command, `claude auth status --json`, and returns `auth.state` as `signed_in`, `signed_out` or `unknown`. An older Claude Code is never sent `auth status`, because it could read the words as a prompt. Only `loggedIn`, a coarse category of `authMethod` (subscription, API key, other), whether `apiProvider` is `firstParty`, and `loginExpiresAt` are used; the rest of the output, which includes account details, is ignored. `cbm doctor` shows the result, and `cbm start` and `cbm plan` refuse to start when the state is `signed_out`. `unknown` is only a warning. A provider that cannot check its sign-in leaves `auth` out.
 
 ## Simulated agent
 
