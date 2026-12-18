@@ -1,0 +1,15 @@
+{
+  "name": "codebymorning",
+  "owner": { "name": "Aravind Marri", "url": "https://github.com/aravindmarri" },
+  "metadata": { "description": "CodeByMorning: verified overnight engineering sessions for Claude Code." },
+  "plugins": [
+    {
+      "name": "codebymorning",
+      "source": "./",
+      "description": "Go to sleep with an idea. Wake up to working code.",
+      "version": "0.1.0",
+      "license": "MIT",
+      "homepage": "https://github.com/aravindmarri/CodeByMorning"
+    }
+  ]
+}

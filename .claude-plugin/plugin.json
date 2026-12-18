@@ -1,0 +1,10 @@
+{
+  "name": "codebymorning",
+  "version": "0.1.0",
+  "description": "Go to sleep with an idea. Wake up to working code. Runs a bounded, independently verified engineering session in an isolated worktree and reports only what the evidence supports.",
+  "author": { "name": "Aravind Marri", "url": "https://github.com/aravindmarri" },
+  "homepage": "https://github.com/aravindmarri/CodeByMorning",
+  "repository": "https://github.com/aravindmarri/CodeByMorning",
+  "license": "MIT",
+  "keywords": ["overnight", "verification", "worktree", "requirements", "morning-report"]
+}

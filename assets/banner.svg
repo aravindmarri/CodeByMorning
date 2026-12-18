@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-label="CodeByMorning. Go to sleep with an idea. Wake up to working code.">
+<title>CodeByMorning. Go to sleep with an idea. Wake up to working code.</title>
+<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1420"/><stop offset="0.72" stop-color="#1b2740"/><stop offset="1" stop-color="#3a2f3a"/></linearGradient></defs>
+<rect width="1280" height="400" fill="url(#sky)"/>
+<g fill="#e8ecf2" opacity="0.55"><circle cx="153.6" cy="80.0" r="1.6"/><circle cx="294.40000000000003" cy="168.0" r="1.2"/><circle cx="998.4000000000001" cy="64.0" r="1.6"/><circle cx="1152.0" cy="152.0" r="1.2"/><circle cx="844.8000000000001" cy="120.0" r="1"/><circle cx="448.0" cy="56.00000000000001" r="1"/></g>
+<g transform="translate(576.0 48.0) scale(2.0)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M17 20 6 33l11 13" stroke="#e8ecf2" stroke-width="4.5"/>
+<path d="M47 20l11 13-11 13" stroke="#e8ecf2" stroke-width="4.5"/>
+<path d="M19 44a13 13 0 0 1 26 0z" fill="#f0b04a"/>
+<path d="M26.5 37.5l4 4 7.5-8.5" stroke="#0e1420" stroke-width="3"/>
+<path d="M15 48h34" stroke="#e8ecf2" stroke-width="3"/>
+</g>
+<text x="640.0" y="248.0" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="60" font-weight="700" fill="#e8ecf2">CodeBy<tspan fill="#f0b04a">Morning</tspan></text>
+<text x="640.0" y="304.0" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="25" fill="#c9d2df">Go to sleep with an idea. Wake up to working code.</text>
+<text x="640.0" y="352.0" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" font-size="17" fill="#a3afc0">Every requirement traced. Every claim verified. Nothing merged without you.</text>
+</svg>

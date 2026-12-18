@@ -224,9 +224,62 @@ export function compareWithBaseline(baseline, current) {
     return regressions;
 }
 /** Only these characters may appear in a planned verification command. Everything a shell could expand or chain is left out. */
-const SAFE_COMMAND = /^[A-Za-z0-9 _.\/\\:=@,+\-*[\]"'~]+$/;
-/** Flags that make a runner or interpreter load or execute something other than the project's own tests. */
-const DENIED_FLAGS = /(?:^|\s)(?:--import|--require|-r|--eval|-e|--print|-p|--loader|--experimental-loader|--config|--prefix|--exec|--inspect(?:-brk)?|--env-file|--rootdir|--settings|--logger|--collect|--test-adapter-path)(?:[=\s]|$)/;
+const SAFE_COMMAND = /^[A-Za-z0-9 _.\/\\:=@,+\-*[\]"~]+$/;
+/** Long flags that make a runner or interpreter load or execute something other than the project's own tests. */
+const DENIED_LONG_FLAGS = new Set([
+    '--import',
+    '--require',
+    '--eval',
+    '--print',
+    '--loader',
+    '--experimental-loader',
+    '--config',
+    '--prefix',
+    '--exec',
+    '--inspect',
+    '--inspect-brk',
+    '--env-file',
+    '--rootdir',
+    '--settings',
+    '--logger',
+    '--collect',
+    '--test-adapter-path',
+    '--override-ini',
+    '--confcutdir',
+    '--basetemp',
+    '--manifest-path',
+    '--target-dir',
+    '--globalsetup',
+    '--setupfiles',
+    '--watch',
+]);
+/** Short flags with the same effect (-r module, -e code, -p plugin, -c file, -o override), including joined forms such as -r./x.js. */
+const DENIED_SHORT_FLAG = /^-[repco]/;
+/**
+ * Split a command into arguments the way both sh and cmd.exe will, or return
+ * undefined when they could disagree. Only whole-argument double quotes around
+ * plain text are accepted; anything else is a parser differential waiting to happen.
+ */
+function tokenize(command) {
+    const tokens = [];
+    for (const part of command.match(/"[^"]*"|[^\s"]+|"/g) ?? []) {
+        if (part.startsWith('"')) {
+            if (part.length < 2 || !/^"[A-Za-z0-9 _.,\-]*"$/.test(part))
+                return undefined;
+            tokens.push(part.slice(1, -1));
+        }
+        else {
+            tokens.push(part);
+        }
+    }
+    // A quote glued to other text (--imp"ort", a"b"c) would not survive the split above unchanged.
+    if (tokens.join(' ').length !== command.replace(/"/g, '').length)
+        return undefined;
+    return tokens;
+}
+function outsideProject(value) {
+    return /^(?:[\\/]|~|[A-Za-z]:|\.\.(?:[\\/]|$))/.test(value) || /[\\/]\.\.(?:[\\/]|$)/.test(value) || /:[\\/]{2}|^file:/i.test(value);
+}
 /**
  * Decide whether the engine may run a verification command proposed by a plan.
  *
@@ -236,6 +289,9 @@ const DENIED_FLAGS = /(?:^|\s)(?:--import|--require|-r|--eval|-e|--print|-p|--lo
  * redirect what gets executed, and stay inside the project. A command that is
  * exactly one of the authorised entries (a check the developer configured) is
  * trusted as written.
+ *
+ * This narrows what a plan can ask for. It is not a sandbox: a project's test
+ * command runs the project's code, including code written during the session.
  */
 export function commandAllowed(command, allowedPrefixes) {
     const trimmed = command.trim();
@@ -246,16 +302,24 @@ export function commandAllowed(command, allowedPrefixes) {
     if (prefixes.includes(normalized))
         return { allowed: true };
     if (!SAFE_COMMAND.test(trimmed)) {
-        return { allowed: false, reason: 'it contains characters a shell could expand or chain (such as ; & | < > $ % ^ ` or parentheses)' };
+        return { allowed: false, reason: "it contains characters a shell could expand or chain (such as ; & | < > $ % ^ ` ' or parentheses)" };
     }
     const prefix = prefixes.find((p) => normalized.startsWith(`${p} `));
     if (!prefix)
         return { allowed: false, reason: 'it does not start with an authorised command' };
-    const rest = normalized.slice(prefix.length);
-    if (DENIED_FLAGS.test(rest))
-        return { allowed: false, reason: 'it uses a flag that changes what code gets loaded or executed' };
-    if (/(?:^|[\s"'=])(?:\.\.[\\/]|[\\/]|~|[A-Za-z]:[\\/])/.test(rest))
-        return { allowed: false, reason: 'it refers to a path outside the project' };
+    const tokens = tokenize(normalized.slice(prefix.length + 1));
+    if (!tokens)
+        return { allowed: false, reason: 'it uses quotes in a way different shells read differently' };
+    for (const token of tokens) {
+        const eq = token.indexOf('=');
+        const name = (eq === -1 ? token : token.slice(0, eq)).toLowerCase();
+        const values = eq === -1 ? [token] : [token.slice(eq + 1)];
+        if (name.startsWith('--') ? DENIED_LONG_FLAGS.has(name) : name.startsWith('-') && name !== '-' && DENIED_SHORT_FLAG.test(name)) {
+            return { allowed: false, reason: 'it uses a flag that changes what code gets loaded or executed' };
+        }
+        if (values.some(outsideProject))
+            return { allowed: false, reason: 'it refers to a path outside the project' };
+    }
     return { allowed: true };
 }
 /** Prefixes that are safe to run because they are the project's own test and build entry points. */

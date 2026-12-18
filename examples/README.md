@@ -1,0 +1,16 @@
+# Examples
+
+Each example is a small project plus a scripted session, so you can watch CodeByMorning work on that stack without an AI model. The agent's edits are pre-written and the report labels the run "simulated agent". The worktree, the builds, the test runs, the integrity checks, the commits and the report are real.
+
+| Example | Stack | What it shows | Run |
+| --- | --- | --- | --- |
+| [ledger-lite](../demo) | JavaScript, node:test | A skipped test rejected, a failing claim rejected, a protected file reverted, a reviewer objection corrected, a blocked requirement, a pre-existing failure | `node bin/cbm.js demo` |
+| [dotnet-inventory](dotnet-inventory) | C#, .NET 8, xUnit | A compile-and-test loop with a wrong first attempt, and a `[Fact(Skip = ...)]` rejected | `node examples/run-example.mjs dotnet-inventory` |
+
+The runner copies the project to a temporary folder first, so nothing in this repository changes.
+
+## Writing your own
+
+A scripted session is a `script.json` with a plan, the steps for each requirement, and the reviewer's verdicts. Each step names an overlay folder whose files are copied over the worktree, and the claim the agent makes afterwards. See [dotnet-inventory/script/script.json](dotnet-inventory/script/script.json) and [docs/providers.md](../docs/providers.md).
+
+To run CodeByMorning on a real project with a real assistant, see the [README](../README.md#use).

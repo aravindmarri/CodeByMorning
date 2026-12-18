@@ -120,7 +120,7 @@ export async function buildReport(session, reportDir) {
     if (criticalOpen)
         nextActions.push('Look at the open findings first: cbm review');
     if (ledger.blocked > 0)
-        nextActions.push('Unblock the blocked requirements (see "Needs your decision"), then: cbm resume');
+        nextActions.push('Unblock the blocked requirements listed above, then: cbm resume');
     if (ledger.failed > 0)
         nextActions.push('For a failed requirement, give a hint and retry: cbm fix <id> "what to do differently"');
     if (ws && commits.length > 0) {

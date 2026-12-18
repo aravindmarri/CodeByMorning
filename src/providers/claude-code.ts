@@ -32,7 +32,7 @@ const NEVER = [
 
 const USAGE_LIMIT = /hit your (?:session|weekly|usage|5-hour) limit|usage limit reached|you'?ve reached your (?:usage )?limit|limit (?:will )?resets?|out of extra usage/i;
 const RATE_LIMIT = /\b429\b|rate.?limit|overloaded/i;
-const NOT_SIGNED_IN = /not logged in|please run \/login|invalid api key|authentication_error|oauth token has expired|credit balance is too low/i;
+const NOT_SIGNED_IN = /not logged in|please run \/login|invalid api key|authentication_error|oauth token has expired|failed to authenticate|oauth session expired|credit balance is too low/i;
 
 export interface ClaudeResult {
   result?: string;
@@ -73,7 +73,7 @@ export function classify(result: RunResult, now: Date = new Date()): { ok: true;
       return { ok: false, kind: 'usage_limit', message: firstLine(text), ...(resetAt ? { resetAt } : {}) };
     }
     if (NOT_SIGNED_IN.test(text)) {
-      return { ok: false, kind: 'unavailable', message: `Claude Code is not signed in or cannot authenticate: ${firstLine(text)}` };
+      return { ok: false, kind: 'unavailable', message: `Claude Code is not signed in (${firstLine(text)}). Sign in by running "claude" and then /login, then continue with "cbm resume".` };
     }
     if (RATE_LIMIT.test(text)) return { ok: false, kind: 'usage_limit', message: firstLine(text) };
     return { ok: false, kind: 'error', message: firstLine(text) || `claude exited with code ${result.exitCode}` };
@@ -201,7 +201,11 @@ export class ClaudeCodeProvider implements Provider {
     // billing variables also stops a stray API key from silently switching the run to metered
     // API billing; Claude Code then uses its own stored login.
     const config = ctx?.session.config;
-    const keep = [...(config?.keepEnv ?? []), ...(config?.provider.allowApiBilling ? BILLING_ENV_VARS : [])];
+    // Claude Code's own subscription sign-in can arrive through its CLAUDE_CODE_OAUTH_* variables
+    // (for example after "claude setup-token"). Those are the login this run is meant to use, so
+    // they stay; they are passed through untouched and never read or logged here.
+    const login = Object.keys(process.env).filter((name) => /^CLAUDE_CODE_OAUTH_/i.test(name));
+    const keep = [...(config?.keepEnv ?? []), ...login, ...(config?.provider.allowApiBilling ? BILLING_ENV_VARS : [])];
     return scrubEnv(process.env, keep);
   }
 

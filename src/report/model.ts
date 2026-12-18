@@ -196,7 +196,7 @@ export async function buildReport(session: Session, reportDir: string): Promise<
   if (session.status === 'planned') nextActions.push(`Review the plan, then start it: cbm start --session ${session.id}`);
   if (resumable) nextActions.push(session.pauseReason === 'usage_limit' ? 'When your usage limit has reset, continue: cbm resume' : 'Continue the unfinished work: cbm resume');
   if (criticalOpen) nextActions.push('Look at the open findings first: cbm review');
-  if (ledger.blocked > 0) nextActions.push('Unblock the blocked requirements (see "Needs your decision"), then: cbm resume');
+  if (ledger.blocked > 0) nextActions.push('Unblock the blocked requirements listed above, then: cbm resume');
   if (ledger.failed > 0) nextActions.push('For a failed requirement, give a hint and retry: cbm fix <id> "what to do differently"');
   if (ws && commits.length > 0) {
     nextActions.push(`Review the branch: git diff ${session.repo.baseBranch}...${ws.branch}`);

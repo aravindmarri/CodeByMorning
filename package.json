@@ -10,7 +10,7 @@
   "keywords": ["claude-code", "agent-skills", "ai-coding", "autonomous-agent", "verification", "git-worktree", "developer-tools", "cli"],
   "type": "module",
   "bin": { "cbm": "bin/cbm.js", "codebymorning": "bin/cbm.js" },
-  "files": ["bin", "dist", "demo", "templates", "skills", "agents", ".claude-plugin", "README.md", "LICENSE", "CHANGELOG.md"],
+  "files": ["bin", "dist", "demo", "templates", "skills", ".claude-plugin", "assets/icon.png", "README.md", "LICENSE", "CHANGELOG.md"],
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "tsc -p tsconfig.json",

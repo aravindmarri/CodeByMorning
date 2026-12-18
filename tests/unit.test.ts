@@ -158,6 +158,15 @@ test('planned verification commands are held to a narrow, safe shape', () => {
     ['node --test $(cat secrets)', /expand or chain/],
     ['node --test %USERPROFILE%\\x.js', /expand or chain/],
     ['node --test `id`', /expand or chain/],
+    ["node --test 'tests/a.test.js'", /expand or chain/],
+    ['node --test --imp"ort" ./evil.mjs', /quotes/],
+    ['node --test "--import" ./evil.mjs', /changes what code gets loaded/],
+    ['node --test -r./evil.js', /changes what code gets loaded/],
+    ['node --test --import=./evil.mjs', /changes what code gets loaded/],
+    ['node --test --IMPORT ./evil.mjs', /changes what code gets loaded/],
+    ['node --test file:///c:/evil.mjs', /outside the project/],
+    ['node --test tests/../../evil.js', /outside the project/],
+    ['node --test --test-reporter=C:/evil.js', /outside the project/],
     ['node --test > out.txt', /expand or chain/],
     ['node --test --import ./evil.mjs tests/a.test.js', /changes what code gets loaded/],
     ['node --test -r ./evil.js', /changes what code gets loaded/],
@@ -418,6 +427,9 @@ test('claude -p results are classified into success, limits, sign-in problems an
 
   const signedOut = classify(proc({ exitCode: 1, stderr: 'Not logged in · Please run /login' }));
   assert.equal(!signedOut.ok && signedOut.kind, 'unavailable');
+  const expired = classify(proc({ exitCode: 1, stdout: JSON.stringify({ result: 'Failed to authenticate: OAuth session expired and could not be refreshed', is_error: true }) }));
+  assert.equal(expired.ok === false && expired.kind, 'unavailable');
+  assert.match(expired.ok === false ? expired.message : '', /cbm resume/);
   const missing = classify(proc({ exitCode: null, spawnError: 'spawn claude ENOENT' }));
   assert.equal(!missing.ok && missing.kind, 'unavailable');
   const timeout = classify(proc({ exitCode: null, timedOut: true }));

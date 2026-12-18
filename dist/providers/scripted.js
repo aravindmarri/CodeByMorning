@@ -1,5 +1,5 @@
-import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { cpSync, existsSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { ensureDir } from '../util/fs.js';
 /**
  * A deterministic stand-in for an AI assistant. It applies pre-written edits
@@ -51,6 +51,13 @@ export class ScriptedProvider {
             if (!existsSync(source))
                 throw new Error(`Scripted overlay not found: ${source}`);
             cpSync(source, ctx.cwd, { recursive: true, force: true });
+            // A copy can keep the source's old modification time. An agent's edits are always fresh, and
+            // incremental builds (MSBuild, make) rely on that to notice the change.
+            const now = new Date();
+            for (const entry of readdirSync(source, { recursive: true, withFileTypes: true })) {
+                if (entry.isFile())
+                    utimesSync(join(ctx.cwd, relative(source, join(entry.parentPath, entry.name))), now, now);
+            }
         }
         for (const [path, content] of Object.entries(step.files ?? {})) {
             const target = join(ctx.cwd, path);

@@ -1,0 +1,53 @@
+name: Release
+
+# Builds and tests a tagged commit, then publishes a GitHub release with the
+# package tarball and its SHA-256 checksum. Nothing is published to npm.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release (for example v0.1.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Tag matches package.json
+        run: test "v$(node -p "require('./package.json').version")" = "$TAG"
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: dist/ matches the sources
+        run: git diff --exit-code -- dist
+      - run: npm test
+      - run: node bin/cbm.js demo --fast
+      - name: Pack
+        run: |
+          npm pack
+          sha256sum codebymorning-*.tgz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${TAG#v}"
+          awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} on' CHANGELOG.md > notes.md
+          gh release create "$TAG" codebymorning-*.tgz SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "CodeByMorning $version" --notes-file notes.md --verify-tag
