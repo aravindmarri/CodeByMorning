@@ -35,8 +35,12 @@ System fonts everywhere: `system-ui, -apple-system, "Segoe UI", Roboto, "Helveti
 
 ## Name
 
-Written **CodeByMorning**, one word, three capitals. The short name is **CBM** and the command is `cbm`. Tagline: *Go to sleep with an idea. Wake up to working code.*
+Written **CodeByMorning**, one word, three capitals. The short name is **CBM** and the command is `cbm`. Tagline: *Go to sleep with an idea. Wake up to verified code.*
 
 ## Voice
 
 Plain and specific. Say what happened and what to do next. A report never says "successfully"; it says what was verified and how. No exclamation marks, no invented numbers.
+
+## Creator mark
+
+[`assets/branding/`](../assets/branding/README.md) holds Aravind Marri's personal logo, used only in the README's "About Aravind" section. It is not part of the CodeByMorning identity and is not covered by the MIT license.

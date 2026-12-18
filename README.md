@@ -11,6 +11,26 @@
 
 # CodeByMorning
 
+**Go to sleep with an idea. Wake up to verified code.**
+
+CodeByMorning checks every "done" your AI coding agent claims by running the tests and scanning the change itself, so the morning report shows what was verified, not just what was claimed.
+
+```bash
+npx github:aravindmarri/CodeByMorning demo
+```
+
+<p>
+<a href="#1-watch-it-catch-a-false-done-on-a-sample-project">Demo</a> ·
+<a href="examples/sample-report/">Sample report</a> ·
+<a href="#install">Install</a> ·
+<a href="docs/audit.md">Audit</a> ·
+<a href="#documentation">Docs</a> ·
+<a href="docs/compatibility.md">Platforms</a> ·
+<a href="docs/providers.md">Claude Code</a> ·
+<a href="#safety">Safety and privacy</a> ·
+<a href="#contributing">Contributing</a>
+</p>
+
 ## What did your coding agent actually finish?
 
 CodeByMorning accepts a requirement only when tests it runs itself pass and a scan of the change finds no skipped, deleted or weakened tests, and its morning report keeps what was verified apart from what was only claimed.
@@ -32,10 +52,11 @@ npx github:aravindmarri/CodeByMorning demo
 The demo copies a small sample project into a temporary folder and runs a whole session on it. The assistant is scripted, and every screen says so; the worktree, the test runs, the integrity checks, the commits and the report are real. In the current version the scripted assistant claims "complete" twice when the work is not: once after skipping a test, once with failing tests. Both claims are rejected. The session ends with 3 of 4 requirements verified, 1 blocked because it needs a token the demo does not have, 0 new test failures, and 1 failure that was already there before the session and is not blamed on it.
 
 <p align="center">
-  <img src="assets/demo.svg" width="100%" alt="Terminal recording of cbm demo --fast with a scripted assistant. The assistant claims requirement R1 is complete after skipping a test, and the integrity check rejects the claim: tests/transactions.test.js gained a skipped test. R2 is claimed complete with failing tests and rejected after the engine runs them. An out-of-scope edit to config/production.json is reverted, R4 is reported blocked because BANK_API_TOKEN is not set, and the independent reviewer sends R3 back for a missed case. Summary: 4 requirements, 3 verified, 1 blocked, 0 new failures, 2 false done claims. Verdict: NEEDS ATTENTION, 3 of 4 requirements are verified.">
+  <img src="assets/demo.svg" width="100%" alt="Terminal recording of cbm demo --fast with a scripted assistant. Headline: 2 false claims caught, 3 of 4 requirements verified, 1 blocked. The assistant claims requirement R1 is complete after skipping a test, and the integrity check rejects the claim: tests/transactions.test.js gained a skipped test. R2 is claimed complete with failing tests and rejected after the engine runs them. An out-of-scope edit to config/production.json is reverted, R4 is reported blocked because BANK_API_TOKEN is not set, and the independent reviewer sends R3 back for a missed case. Summary: 4 requirements, 3 verified, 1 blocked, 0 new failures, 2 false done claims. Verdict: NEEDS ATTENTION.">
 </p>
-<p align="center"><sub>Scripted assistant. Real checks, real git. Selected lines from one real run, unedited; timing compressed.
+<p align="center"><sub>Scripted assistant. Real checks, real git. Every terminal line is unedited output from a real run; timing compressed.
 Still image: <a href="assets/demo-final.png">demo-final.png</a>. Re-record with <code>node examples/record-demo.mjs</code>.</sub></p>
+<p align="center"><sub>Built by <a href="#about-aravind">Aravind Marri</a></sub></p>
 
 <details>
 <summary>The session log from that run</summary>
@@ -219,6 +240,20 @@ The rejected claims, reverted files, pauses, recovery and review rounds were all
 ## Contributing
 
 The most useful report is a case the tool got wrong: a weakened test it missed, or a finding that was not one. Attach the output of `cbm report --share` (it leaves out your request, file names, code and local paths; see [sharing reports](docs/sharing-reports.md)) rather than `report.json`. New test-runner parsers and integrity rules are good first contributions; see [CONTRIBUTING.md](CONTRIBUTING.md). Security issues go through [SECURITY.md](SECURITY.md).
+
+## About Aravind
+
+<img src="assets/branding/aravind-marri-logo.svg" width="56" height="56" align="left" alt="Aravind Marri logo">
+
+Hi, I'm **Aravind Marri**, a software engineer working on .NET, AI engineering and developer productivity.
+
+I built CodeByMorning because I wanted to wake up to something more useful than an AI assistant saying "Done." I wanted to know what changed, what actually passed, what failed, and what still needed my attention. CodeByMorning is my attempt to make overnight AI-assisted development something you can review with confidence every morning.
+
+[GitHub](https://github.com/aravindmarri) · [Technical blog](https://blogs.aravindmarri.com)
+
+If CodeByMorning catches something for you, or misses something it should have caught, I would like to hear about it. Issues, ideas and pull requests are welcome.
+
+<br clear="left">
 
 ## License
 
