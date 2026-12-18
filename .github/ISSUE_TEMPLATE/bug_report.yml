@@ -19,8 +19,12 @@ body:
   - type: textarea
     id: report
     attributes:
-      label: Session report (optional)
-      description: The relevant part of `.codebymorning/sessions/<id>/report/report.json`. Read it first and remove anything private.
+      label: Shareable session summary (optional)
+      description: >-
+        Run `cbm report --share` and paste the contents of the `report.share.json` file it prints.
+        It holds statuses, counts, rule ids, timings and versions, without your request, file names, commands or logs.
+        Read it before pasting. Do not paste `report.json`, the HTML or Markdown report, evidence logs or diffs from private code.
+        See docs/sharing-reports.md in the repository.
       render: json
   - type: input
     id: version

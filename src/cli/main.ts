@@ -16,6 +16,7 @@ import { type Script, ScriptedProvider } from '../providers/scripted.js';
 import type { Provider } from '../providers/types.js';
 import { renderMarkdown, renderPullRequest } from '../report/markdown.js';
 import { STATUS_LABEL, statusTone } from '../report/model.js';
+import { writeShareReport } from '../report/share.js';
 import { renderTerminal } from '../report/terminal.js';
 import { writeReports } from '../report/write.js';
 import { UserError } from '../util/errors.js';
@@ -59,6 +60,7 @@ Run
 
 Review
   report [id]                  Show the morning report (--format md|html|json|pr, --open)
+      --share                  Write report.share.json for bug reports: no request, code or paths
   review [id] [R#]             Inspect requirements, evidence and diffs (--diff)
   fix <R#> "<hint>"            Retry one requirement with your guidance
   pr [id]                      Print a pull request description (--create opens a draft PR)
@@ -583,7 +585,16 @@ async function cmdReport(args: ParsedArgs): Promise<number> {
   const root = await repoRootOrThrow();
   const store = openSession(root, args.positional[0]);
   const { session } = store.load();
+  if (args.flags.share && (args.flags.format !== undefined || args.flags.json || args.flags.open)) {
+    throw new UsageError('--share writes its own file; use it without --format, --json or --open.');
+  }
   const report = await writeReports(store, session);
+  if (args.flags.share) {
+    const file = writeShareReport(store.reportDir, report.model);
+    out(`  Wrote a shareable summary with no request text, file names, commands, logs or paths: ${file}`);
+    out('  Read it before attaching it to an issue. See docs/sharing-reports.md.');
+    return 0;
+  }
   const format = str(args.flags, 'format') ?? (args.flags.json ? 'json' : 'terminal');
   if (format === 'json') out(readFileSync(report.json, 'utf8'));
   else if (format === 'md' || format === 'markdown') out(renderMarkdown(report.model));

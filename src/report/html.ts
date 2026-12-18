@@ -24,6 +24,7 @@ main{max-width:980px;margin:0 auto;padding:24px 20px 64px}
 header.top{display:flex;align-items:center;gap:12px;padding:8px 0 20px;border-bottom:1px solid var(--line)}
 header.top .name{font-weight:650;letter-spacing:.01em}
 header.top .meta{margin-left:auto;color:var(--muted);font-size:.875rem;text-align:right}
+header.top .sub{color:var(--muted);font-size:.875rem}
 h1{font-size:1.75rem;line-height:1.2;margin:28px 0 6px}
 h2{font-size:1.15rem;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 h3{font-size:1rem;margin:0}
@@ -39,7 +40,8 @@ blockquote{margin:8px 0;padding:10px 16px;border-left:4px solid var(--sun);backg
 .badge.ok{background:var(--ok-bg)}.badge.warn{background:var(--warn-bg)}.badge.bad{background:var(--bad-bg)}.badge.info{background:var(--info-bg)}
 .verdict{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:10px 0 4px}
 .verdict .badge{font-size:.95rem;padding:5px 14px;letter-spacing:.04em}
-.notice{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 14px;margin:14px 0;font-weight:550}
+.banner{background:var(--warn-bg);color:var(--ink);border:2px solid var(--warn);border-radius:10px;padding:12px 16px;margin:0 0 16px;overflow-wrap:anywhere}
+.banner strong{color:var(--warn);text-transform:uppercase;letter-spacing:.04em;margin-right:6px}
 .stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:20px 0 0;padding:0;list-style:none}
 .stats li{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .stats .n{display:block;font-size:1.6rem;font-weight:650;line-height:1.15;font-variant-numeric:tabular-nums}
@@ -77,7 +79,7 @@ button:hover{border-color:var(--muted)}
 footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.8125rem}
 .skip{position:absolute;left:-999px}
 .skip:focus{left:12px;top:12px;background:var(--surface);padding:8px 12px;border-radius:6px;z-index:2}
-@media (max-width:560px){header.top .meta{display:none}dl.kv{grid-template-columns:1fr}h1{font-size:1.4rem}}
+@media (max-width:560px){main{padding:16px 14px 48px}header.top .meta{display:none}dl.kv{grid-template-columns:1fr}h1{font-size:1.4rem}details.req>summary{padding:12px}details.req .body{padding:2px 12px 14px}th,td{padding:6px}table.stack,table.stack tbody{display:block}table.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}table.stack tr{display:block;padding:6px 0;border-bottom:1px solid var(--line)}table.stack td{display:flow-root;padding:3px 0 3px 7.5em;border:0;text-align:left}table.stack td::before{content:attr(data-label);float:left;width:7em;margin-left:-7.5em;color:var(--muted);font-size:.8125rem}table.stack td:empty{display:none}}
 @media print{body{background:#fff}details.req{break-inside:avoid}.toolbar,button{display:none}pre,pre.diff{max-height:none;overflow:visible;white-space:pre-wrap}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 `;
@@ -109,9 +111,11 @@ function list(items: string[], ordered = false): string {
   return `<${tag} class="plain">${items.map((i) => `<li>${esc(i)}</li>`).join('')}</${tag}>`;
 }
 
+/** Tables of three or more columns become one labelled block per row on narrow screens. */
 function table(headers: string[], rows: string[][], numeric: number[] = []): string {
-  return `<div class="tablewrap"><table><thead><tr>${headers.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows
-    .map((r) => `<tr>${r.map((c, i) => `<td${numeric.includes(i) ? ' class="num"' : ''}>${c}</td>`).join('')}</tr>`)
+  const stack = headers.length > 2;
+  return `<div class="tablewrap"><table${stack ? ' class="stack"' : ''}><thead><tr>${headers.map((h) => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows
+    .map((r) => `<tr>${r.map((c, i) => `<td${numeric.includes(i) ? ' class="num"' : ''}${stack ? ` data-label="${esc(headers[i])}"` : ''}>${c}</td>`).join('')}</tr>`)
     .join('')}</tbody></table></div>`;
 }
 
@@ -281,10 +285,9 @@ export function renderHtml(model: ReportModel): string {
 <body>
 <a class="skip" href="#h-req">Skip to requirements</a>
 <main>
-<header class="top">${LOGO_SVG}<div><div class="name">CodeByMorning</div><div class="meta" style="text-align:left;margin:0">Morning report</div></div><div class="meta">${esc(model.repoName)}<br>${esc(formatClock(model.finishedAt ?? model.generatedAt))}</div></header>
+${model.provider.simulated ? '<p class="banner" role="note"><strong>Simulated agent</strong> The edits in this session were scripted, not written by an AI assistant. The verification, git operations and this report are real.</p>\n' : ''}<header class="top">${LOGO_SVG}<div><div class="name">CodeByMorning</div><div class="sub">Morning report</div></div><div class="meta">${esc(model.repoName)}<br>${esc(formatClock(model.finishedAt ?? model.generatedAt))}</div></header>
 <h1>${esc(model.greetingName ? `${greetingFor(model)}, ${model.greetingName}.` : `${greetingFor(model)}.`)}</h1>
 <div class="verdict">${badge(v.tone, v.label)}<span>${esc(v.sentence)}</span></div>
-${model.provider.simulated ? '<p class="notice" role="note">Simulated agent: the edits in this session were scripted. The verification, git operations and this report are real.</p>' : ''}
 <ul class="stats" aria-label="Session summary">${stats.join('')}</ul>
 <section aria-labelledby="h-request"><h2 id="h-request">Original request</h2><blockquote>${esc(model.request)}</blockquote></section>
 ${sections.join('\n')}
