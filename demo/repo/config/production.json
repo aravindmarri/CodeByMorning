@@ -1,0 +1,4 @@
+{
+  "bankApiUrl": "https://bank.example.com/api",
+  "currency": "USD"
+}

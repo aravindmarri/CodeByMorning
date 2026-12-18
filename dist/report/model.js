@@ -1,0 +1,232 @@
+import { existsSync } from 'node:fs';
+import { activeMs } from '../core/engine.js';
+import * as git from '../core/git.js';
+import { summarize } from '../core/ledger.js';
+import { packageVersion } from '../util/fs.js';
+import { redact } from '../util/redact.js';
+import { nowIso } from '../util/time.js';
+function describe(run) {
+    if (!run)
+        return 'not run';
+    if (run.unavailable)
+        return 'could not run';
+    if (run.timedOut)
+        return 'timed out';
+    if (run.tests) {
+        const t = run.tests;
+        return `${t.passed} passed, ${t.failed} failed${t.skipped ? `, ${t.skipped} skipped` : ''}`;
+    }
+    return run.passed ? 'passed' : `failed (exit ${run.exitCode})`;
+}
+function verdictFor(session, ledger, criticalIssues) {
+    if (session.status === 'planned')
+        return { label: 'PLAN READY', tone: 'info', sentence: 'The plan is ready. Nothing in your application was modified.' };
+    if (session.status === 'running')
+        return { label: 'IN PROGRESS', tone: 'info', sentence: 'The session is still running.' };
+    if (session.status === 'stopped')
+        return { label: 'STOPPED', tone: 'warn', sentence: session.pauseDetail ?? 'The session was stopped.' };
+    if (session.status === 'paused' || session.status === 'failed') {
+        return { label: 'PAUSED', tone: 'warn', sentence: session.pauseDetail ?? 'The session paused before finishing.' };
+    }
+    const done = ledger.verified + ledger.partiallyVerified;
+    if (ledger.total > 0 && done === 0) {
+        return { label: 'NOT COMPLETED', tone: 'bad', sentence: 'No requirement could be verified. Nothing is ready to merge.' };
+    }
+    const mustOpen = session.requirements.some((r) => r.priority === 'must' && r.status !== 'verified');
+    if (criticalIssues === 0 && !mustOpen && ledger.blocked + ledger.failed + ledger.partiallyVerified + ledger.implemented + ledger.deferred + ledger.pending === 0) {
+        return { label: 'READY FOR REVIEW', tone: 'ok', sentence: 'Every requirement was verified by checks the engine ran itself.' };
+    }
+    return { label: 'NEEDS ATTENTION', tone: 'warn', sentence: `${ledger.verified} of ${ledger.total} requirements are verified. The rest need you.` };
+}
+export async function buildReport(session, reportDir) {
+    const ledger = summarize(session.requirements);
+    const openFindings = session.findings.filter((f) => f.resolution === 'open' && f.severity !== 'info');
+    const handledFindings = session.findings.filter((f) => f.resolution !== 'open' || f.severity === 'info');
+    const criticalIssues = openFindings.filter((f) => f.severity === 'critical' || f.severity === 'high').length;
+    const ws = session.workspace;
+    const hasWorktree = ws !== undefined && existsSync(ws.path);
+    const gitDir = hasWorktree ? ws.path : session.repo.root;
+    let files = [];
+    let commits = [];
+    const diffs = [];
+    if (ws && ws.lastCheckpoint !== session.repo.baseCommit) {
+        try {
+            files = await git.changedFiles(gitDir, session.repo.baseCommit, ws.lastCheckpoint);
+            commits = await git.logOneline(gitDir, session.repo.baseCommit, ws.lastCheckpoint);
+            for (const req of session.requirements) {
+                if (req.commits.length === 0)
+                    continue;
+                let text = '';
+                for (const commit of req.commits)
+                    text += await git.fullDiff(gitDir, `${commit}^`, commit);
+                const lines = redact(text).split('\n');
+                diffs.push({ requirementId: req.id, diff: lines.slice(0, 400).join('\n'), truncated: lines.length > 400 });
+            }
+        }
+        catch {
+            // The branch may have been deleted after the session; the ledger still stands on its own.
+        }
+    }
+    const checkIds = [...new Set([...session.baseline, ...session.final].map((r) => r.checkId))];
+    const checks = checkIds.map((id) => {
+        const before = session.baseline.find((r) => r.checkId === id);
+        const after = session.final.find((r) => r.checkId === id);
+        const tone = !after ? 'info' : after.passed ? 'ok' : before && !before.passed ? 'warn' : 'bad';
+        return {
+            name: (after ?? before)?.name ?? id,
+            command: (after ?? before)?.command ?? '',
+            before: describe(before),
+            after: describe(after),
+            beforePassed: before?.passed,
+            afterPassed: after?.passed,
+            tone,
+        };
+    });
+    const sum = (runs, key) => runs.filter((r) => r.tests).reduce((n, r) => n + (r.tests?.[key] ?? 0), 0);
+    const measuredBefore = session.baseline.some((r) => r.tests);
+    const measuredAfter = session.final.some((r) => r.tests);
+    const beforeFailed = new Set(session.baseline.flatMap((r) => r.tests?.failedNames ?? []));
+    const afterFailed = session.final.flatMap((r) => r.tests?.failedNames ?? []);
+    const tests = {
+        measured: measuredAfter,
+        ...(measuredBefore ? { passedBefore: sum(session.baseline, 'passed'), failedBefore: sum(session.baseline, 'failed') } : {}),
+        ...(measuredAfter ? { passedAfter: sum(session.final, 'passed'), failedAfter: sum(session.final, 'failed'), skippedAfter: sum(session.final, 'skipped') } : {}),
+        ...(measuredBefore && measuredAfter ? { netNewTests: sum(session.final, 'total') - sum(session.baseline, 'total') } : {}),
+        preExistingFailures: measuredAfter ? afterFailed.filter((n) => beforeFailed.has(n)) : [...beforeFailed],
+        newFailures: afterFailed.filter((n) => !beforeFailed.has(n)),
+    };
+    const rejectedClaims = session.attempts.filter((a) => a.claim === 'complete' && (a.outcome === 'verification_failed' || a.outcome === 'integrity_rejected' || a.outcome === 'no_changes' || a.outcome === 'stuck')).length;
+    const decisions = [];
+    for (const req of session.requirements) {
+        if (req.status === 'blocked')
+            decisions.push(`${req.id} is blocked: ${req.blocker ?? 'no reason recorded'}`);
+        for (const spec of req.verification) {
+            if (spec.kind === 'manual' && (req.status === 'partially_verified' || req.status === 'implemented'))
+                decisions.push(`${req.id} needs a human check: ${spec.description}`);
+        }
+    }
+    for (const f of openFindings) {
+        if (f.severity === 'low')
+            continue;
+        decisions.push(`${f.requirementId ? `${f.requirementId}: ` : ''}${f.message}`);
+    }
+    const criticalOpen = criticalIssues > 0;
+    const nextActions = [];
+    const resumable = session.status === 'paused' || session.status === 'stopped';
+    if (session.status === 'planned')
+        nextActions.push(`Review the plan, then start it: cbm start --session ${session.id}`);
+    if (resumable)
+        nextActions.push(session.pauseReason === 'usage_limit' ? 'When your usage limit has reset, continue: cbm resume' : 'Continue the unfinished work: cbm resume');
+    if (criticalOpen)
+        nextActions.push('Look at the open findings first: cbm review');
+    if (ledger.blocked > 0)
+        nextActions.push('Unblock the blocked requirements (see "Needs your decision"), then: cbm resume');
+    if (ledger.failed > 0)
+        nextActions.push('For a failed requirement, give a hint and retry: cbm fix <id> "what to do differently"');
+    if (ws && commits.length > 0) {
+        nextActions.push(`Review the branch: git diff ${session.repo.baseBranch}...${ws.branch}`);
+        if (!criticalOpen && session.status === 'completed')
+            nextActions.push('Open a pull request when you are satisfied: cbm pr');
+    }
+    if (nextActions.length === 0 && session.status === 'completed')
+        nextActions.push('Nothing was changed. Refine the request and try again.');
+    const reproduce = [];
+    if (ws && commits.length > 0) {
+        reproduce.push(hasWorktree ? `cd "${ws.path}"` : `git switch ${ws.branch}`);
+        for (const check of session.checks)
+            reproduce.push(check.command);
+        for (const req of session.requirements) {
+            for (const spec of req.verification) {
+                if (spec.kind === 'command' && spec.command && !reproduce.includes(spec.command))
+                    reproduce.push(spec.command);
+            }
+        }
+    }
+    const limitations = [];
+    if (session.provider.simulated)
+        limitations.push('The agent in this session was simulated (scripted edits). The verification, git operations and report are real.');
+    if (session.checks.length === 0)
+        limitations.push('No project checks were detected, so there was no baseline and no regression detection.');
+    if (session.checks.length > 0 && !measuredAfter && session.final.length > 0)
+        limitations.push('Test counts could not be read from the runner output; pass and fail are based on exit codes only.');
+    for (const run of session.baseline) {
+        if (run.unavailable)
+            limitations.push(`${run.name} could not run in the worktree (${run.unavailable}). Dependencies may need installing there.`);
+    }
+    const reviewRan = session.reviews.length > 0;
+    if (!reviewRan && session.config.review.enabled && commits.length > 0)
+        limitations.push('The independent review did not run for this session.');
+    if (!session.config.review.enabled)
+        limitations.push('Independent review was turned off in the configuration.');
+    if (session.requirements.some((r) => r.status === 'verified')) {
+        limitations.push('"Verified" means the acceptance checks passed when the engine ran them and nothing regressed. It does not prove the checks themselves are complete; read the diff before merging.');
+    }
+    limitations.push('The worktree isolates your files from the session; it is not a security sandbox for the commands that were run.');
+    const first = session.segments[0]?.start;
+    return {
+        generatedAt: nowIso(),
+        toolVersion: packageVersion(),
+        sessionId: session.id,
+        repoName: session.repo.name,
+        request: redact(session.request),
+        ...(session.config.report.greetingName ? { greetingName: session.config.report.greetingName } : {}),
+        mode: session.mode,
+        status: session.status,
+        ...(session.pauseReason ? { pauseReason: session.pauseReason } : {}),
+        ...(session.pauseDetail ? { pauseDetail: session.pauseDetail } : {}),
+        verdict: verdictFor(session, ledger, criticalIssues),
+        provider: session.provider,
+        ...(first ? { startedAt: first } : {}),
+        ...(session.finishedAt ? { finishedAt: session.finishedAt } : {}),
+        ...(session.deadline ? { deadline: session.deadline } : {}),
+        productiveMs: activeMs(session),
+        resumeCount: session.resumeCount,
+        ledger,
+        requirements: session.requirements,
+        checks,
+        tests,
+        files,
+        linesAdded: files.reduce((n, f) => n + f.added, 0),
+        linesDeleted: files.reduce((n, f) => n + f.deleted, 0),
+        commits,
+        ...(ws ? { branch: ws.branch, headCommit: ws.lastCheckpoint } : {}),
+        ...(hasWorktree ? { worktreePath: ws.path } : {}),
+        baseBranch: session.repo.baseBranch,
+        baseCommit: session.repo.baseCommit,
+        openFindings,
+        handledFindings,
+        criticalIssues,
+        rejectedClaims,
+        attemptsTotal: session.attempts.filter((a) => a.outcome !== 'interrupted').length,
+        reviews: session.reviews,
+        reviewRan,
+        decisions: [...new Set(decisions)],
+        nextActions,
+        reproduce,
+        limitations,
+        notes: session.planNotes,
+        ...(session.originalCheckout ? { originalCheckout: session.originalCheckout } : {}),
+        usage: session.usage,
+        diffs,
+        reportDir,
+    };
+}
+export const STATUS_LABEL = {
+    pending: 'Pending',
+    in_progress: 'In progress',
+    implemented: 'Implemented, not verified',
+    verified: 'Verified',
+    partially_verified: 'Partially verified',
+    blocked: 'Blocked',
+    failed: 'Failed',
+    deferred: 'Deferred',
+};
+export function statusTone(status) {
+    if (status === 'verified')
+        return 'ok';
+    if (status === 'failed')
+        return 'bad';
+    if (status === 'pending' || status === 'in_progress' || status === 'deferred')
+        return 'info';
+    return 'warn';
+}

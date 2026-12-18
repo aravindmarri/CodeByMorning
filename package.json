@@ -1,0 +1,28 @@
+{
+  "name": "codebymorning",
+  "version": "0.1.0",
+  "description": "Go to sleep with an idea. Wake up to working code. A verified overnight engineering workflow for AI coding assistants.",
+  "license": "MIT",
+  "author": "Aravind Marri",
+  "homepage": "https://github.com/aravindmarri/CodeByMorning#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/aravindmarri/CodeByMorning.git" },
+  "bugs": { "url": "https://github.com/aravindmarri/CodeByMorning/issues" },
+  "keywords": ["claude-code", "agent-skills", "ai-coding", "autonomous-agent", "verification", "git-worktree", "developer-tools", "cli"],
+  "type": "module",
+  "bin": { "cbm": "bin/cbm.js", "codebymorning": "bin/cbm.js" },
+  "files": ["bin", "dist", "demo", "templates", "skills", "agents", ".claude-plugin", "README.md", "LICENSE", "CHANGELOG.md"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test \".build/tests/*.test.js\"",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "demo": "node bin/cbm.js demo"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "1.9.4",
+    "@types/node": "22.10.2",
+    "typescript": "5.7.2"
+  }
+}

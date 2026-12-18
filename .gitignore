@@ -1,0 +1,5 @@
+node_modules/
+.build/
+.codebymorning/
+*.log
+*.tgz
