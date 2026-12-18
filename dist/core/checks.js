@@ -292,7 +292,7 @@ const LIFECYCLE_TASKS = new Set(['test', 'verify', 'check', 'build', 'compile', 
 const RUNNER_RULES = [
     { match: /^mvn(?: |$)/, options: new Set(['-q', '-dtest']), tasks: LIFECYCLE_TASKS },
     { match: /^(?:\.\/gradlew|gradlew\.bat|gradle)(?: |$)/, options: new Set(['-q', '--quiet', '--tests']), tasks: LIFECYCLE_TASKS },
-    { match: /^dotnet(?: |$)/, options: new Set(['--', '--filter', '--nologo', '--no-build', '--no-restore', '--verbose', '--quiet']) },
+    { match: /^dotnet(?: |$)/, options: new Set(['--filter', '--nologo', '--no-build', '--no-restore', '--verbose', '--quiet']) },
 ];
 /** `npm run`, `pnpm run` and `yarn run` execute whatever script is named next, so the name itself has to be vetted. */
 const SCRIPT_RUNNER = /^(?:npm|pnpm|yarn) run$/;

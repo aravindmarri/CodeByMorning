@@ -169,6 +169,7 @@ test('planned verification commands are held to a narrow, safe shape', () => {
     ['node --test file:///c:/evil.mjs', /outside the project/],
     ['node --test tests/../../evil.js', /outside the project/],
     ['dotnet test --settings:evil.runsettings', /not on the short list/],
+    ['dotnet test -- RunConfiguration.TestAdaptersPaths=evil', /not on the short list/],
     ['dotnet test -s evil.runsettings', /not on the short list/],
     ['npm test --node-options=--require=./evil.js', /not on the short list/],
     ['go test -toolexec ./evil ./...', /not on the short list/],
