@@ -104,29 +104,50 @@ export function scanScope(input) {
     const findings = [];
     const planned = requirements.flatMap((r) => r.files).filter((f) => f.trim() !== '');
     for (const file of files) {
-        const paths = file.oldPath ? [file.path, file.oldPath] : [file.path];
+        // A rename touches two paths. If either one is off limits the whole rename is undone, which
+        // means restoring the old path as well as removing the new one, so both are reported.
+        const paths = file.oldPath && file.oldPath !== file.path ? [file.path, file.oldPath] : [file.path];
+        const renamed = paths.length === 2 ? ` (renamed from ${file.oldPath} to ${file.path})` : '';
+        const what = file.status === 'D' ? 'deleted' : file.status === 'A' ? 'created' : renamed ? 'renamed' : 'modified';
         const protectedBy = paths.map((p) => matchesAny(p, config.protectedPaths)).find(Boolean);
         if (protectedBy) {
-            findings.push({
-                source: 'scope',
-                rule: 'protected-path',
-                severity: 'high',
-                file: file.path,
-                message: `${file.path} is protected (${protectedBy}) and was modified.`,
-                revert: true,
-            });
+            for (const path of paths) {
+                findings.push({
+                    source: 'scope',
+                    rule: 'protected-path',
+                    severity: 'high',
+                    file: path,
+                    message: matchesAny(path, config.protectedPaths)
+                        ? `${path} is protected (${protectedBy}) and was ${what}${renamed}.`
+                        : `${path} is the other half of a rename involving a protected path (${protectedBy})${renamed}.`,
+                    revert: true,
+                });
+            }
             continue;
         }
-        if (config.allowedPaths.length > 0 && !matchesAny(file.path, config.allowedPaths)) {
+        if (config.allowedPaths.length > 0 && paths.some((p) => !matchesAny(p, config.allowedPaths))) {
+            for (const path of paths) {
+                findings.push({
+                    source: 'scope',
+                    rule: 'outside-allowed-paths',
+                    severity: 'high',
+                    file: path,
+                    message: matchesAny(path, config.allowedPaths)
+                        ? `${path} is the other half of a rename that leaves the directories this session may change${renamed}.`
+                        : `${path} is outside the directories this session may change${renamed}.`,
+                    revert: true,
+                });
+            }
+            continue;
+        }
+        if (file.diffSuppressed) {
             findings.push({
                 source: 'scope',
-                rule: 'outside-allowed-paths',
-                severity: 'high',
+                rule: 'diff-suppressed',
+                severity: 'medium',
                 file: file.path,
-                message: `${file.path} is outside the directories this session may change.`,
-                revert: true,
+                message: `A .gitattributes rule hides the diff of ${file.path}. It was scanned and is shown as text regardless.`,
             });
-            continue;
         }
         if (matchesAny(file.path, LOCKFILES) || isManifest(file.path))
             continue;

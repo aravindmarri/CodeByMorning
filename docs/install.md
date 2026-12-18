@@ -42,16 +42,19 @@ This adds the `/codebymorning` skill, which runs the bundled CLI. The plugin doe
 
 ## To run real sessions
 
-A session that uses Claude Code as the assistant needs the `claude` command on your PATH and a signed-in account. Check with:
+A session that uses Claude Code as the assistant needs the `claude` command on your PATH and a signed-in account. Check that it is installed with:
 
 ```bash
 cbm doctor
 ```
+
+`cbm doctor` does not check the sign-in. Run `claude` once and confirm that it answers. If the sign-in is missing or expired, the session pauses at its first call to the assistant and tells you to sign in and run `cbm resume`.
 
 CodeByMorning uses your existing Claude Code sign-in. It removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from the assistant's environment so a key in your shell cannot switch the run to metered API billing. If you want API billing, opt in explicitly: `cbm config set provider.allowApiBilling true`.
 
 ## Before leaving it overnight
 
 - Turn off sleep and hibernation for the night. A session runs only while the computer is on, awake and online.
-- Run `cbm doctor` and fix anything it flags.
+- Run `cbm doctor` and fix anything it flags, and confirm that `claude` is signed in.
+- A session works for at most 8 hours unless you pass `--for` or change `limits.maxDurationMinutes`. `--until` alone does not extend that.
 - Start with a short session (`--for 30m`) on a branch you do not care about, and read the report, before trusting a full night.

@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { tempDir } from './helpers.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CLI = join(ROOT, 'bin', 'cbm.js');
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 const json = (path: string) => JSON.parse(read(path)) as Record<string, unknown>;
 
-function cbm(args: string[], cwd: string = ROOT) {
+function cbm(args: string[], cwd: string = ROOT, input?: string) {
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: '1' };
   // A nested node:test context would change how child test runs report.
   delete env.NODE_TEST_CONTEXT;
-  return spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', env });
+  return spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: 'utf8', env, ...(input !== undefined ? { input } : {}) });
 }
 
 /** `---` delimited frontmatter as flat key/value pairs (enough for SKILL.md). */
@@ -105,13 +105,13 @@ test('the CLI reports usage errors without a stack trace', () => {
   assert.match(unknown.stderr, /Unknown command "frobnicate"/);
   assert.doesNotMatch(unknown.stderr, /\bat .*\.js:\d+/);
 
-  const outside = cbm(['status'], mkdtempSync(join(tmpdir(), 'cbm-cli-')));
+  const outside = cbm(['status'], tempDir('cbm-cli-'));
   assert.equal(outside.status, 1);
   assert.doesNotMatch(outside.stderr, /Unexpected error/);
 });
 
 test('audit flags a skipped test on an ordinary branch, with no session and no AI', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'cbm-audit-'));
+  const repo = tempDir('cbm-audit-');
   const git = (...args: string[]) => {
     const result = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
     assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
@@ -123,10 +123,10 @@ test('audit flags a skipped test on an ordinary branch, with no session and no A
   writeFileSync(join(repo, 'package.json'), '{"name":"x","scripts":{"test":"node --test"}}\n');
   writeFileSync(join(repo, 'a.test.js'), "import { test } from 'node:test';\nimport assert from 'node:assert';\ntest('adds', () => { assert.equal(1 + 1, 2); });\n");
   git('add', '-A');
-  git('commit', '-q', '-m', 'base');
+  git('commit', '-q', '--no-gpg-sign', '-m', 'base');
   git('checkout', '-q', '-b', 'feature');
   writeFileSync(join(repo, 'a.test.js'), "import { test } from 'node:test';\nimport assert from 'node:assert';\ntest.skip('adds', () => { assert.equal(1 + 1, 2); });\n");
-  git('commit', '-q', '-am', 'make it green');
+  git('commit', '-q', '--no-gpg-sign', '-am', 'make it green');
 
   const audit = cbm(['audit', '--base', 'main', '--json'], repo);
   assert.equal(audit.status, 1, audit.stderr);
@@ -142,4 +142,31 @@ test('workflows pin every action to a commit and ask for least privilege', () =>
     for (const use of text.matchAll(/uses:\s*(\S+)/g)) assert.match(use[1] as string, /@[0-9a-f]{40}$/, `${file}: ${use[1]} is pinned to a commit SHA`);
     assert.match(text, /^permissions:\n {2}contents: read$/m, `${file} defaults to read-only permissions`);
   }
+});
+
+test('the guard hook denies when it cannot read its rules, and decides from them when it can', () => {
+  const decision = (stdout: string) => (JSON.parse(stdout) as { hookSpecificOutput: { hookEventName: string; permissionDecision: string; permissionDecisionReason: string } }).hookSpecificOutput;
+  const call = { tool_name: 'Edit', tool_input: { file_path: 'src/a.js' } };
+
+  const missing = cbm(['hook', 'guard', join(tempDir('cbm-hook-'), 'no-such-session')], ROOT, JSON.stringify(call));
+  assert.equal(missing.status, 2, 'the exit code that blocks the call even if the output is not understood');
+  assert.match(missing.stderr, /could not read its rules/);
+  assert.equal(decision(missing.stdout).hookEventName, 'PreToolUse');
+  assert.equal(decision(missing.stdout).permissionDecision, 'deny');
+  assert.match(decision(missing.stdout).permissionDecisionReason, /could not read its rules/);
+
+  const dir = tempDir('cbm-hook-');
+  writeFileSync(join(dir, 'guard.json'), '{"worktree": ');
+  assert.equal(decision(cbm(['hook', 'guard', dir], ROOT, JSON.stringify(call)).stdout).permissionDecision, 'deny', 'damaged rules');
+  writeFileSync(join(dir, 'guard.json'), JSON.stringify({ worktree: dir }));
+  assert.equal(decision(cbm(['hook', 'guard', dir], ROOT, JSON.stringify(call)).stdout).permissionDecision, 'deny', 'incomplete rules');
+
+  writeFileSync(join(dir, 'guard.json'), JSON.stringify({ worktree: dir, protectedPaths: ['.env'], allowedPaths: [] }));
+  assert.equal(decision(cbm(['hook', 'guard', dir], ROOT, 'not json').stdout).permissionDecision, 'deny', 'unreadable tool call');
+  const hook = (input: unknown) => cbm(['hook', 'guard', dir], ROOT, JSON.stringify(input));
+  const allowed = hook({ ...call, cwd: dir });
+  assert.deepEqual([allowed.status, allowed.stdout], [0, ''], 'an edit inside the worktree is not interfered with');
+  assert.match(decision(hook({ tool_name: 'Write', tool_input: { file_path: '.env' }, cwd: dir }).stdout).permissionDecisionReason, /protected/);
+  assert.match(decision(hook({ tool_name: 'PowerShell', tool_input: { command: 'git push origin main' } }).stdout).permissionDecisionReason, /not allowed in an unattended session/);
+  assert.equal(hook({ tool_name: 'PowerShell', tool_input: { command: 'npm test' } }).stdout, '');
 });

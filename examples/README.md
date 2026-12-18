@@ -5,9 +5,11 @@ Each example is a small project plus a scripted session, so you can watch CodeBy
 | Example | Stack | What it shows | Run |
 | --- | --- | --- | --- |
 | [ledger-lite](../demo) | JavaScript, node:test | A skipped test rejected, a failing claim rejected, a protected file reverted, a reviewer objection corrected, a blocked requirement, a pre-existing failure | `node bin/cbm.js demo` |
-| [dotnet-inventory](dotnet-inventory) | C#, .NET 8, xUnit | A compile-and-test loop with a wrong first attempt, and a `[Fact(Skip = ...)]` rejected | `node examples/run-example.mjs dotnet-inventory` |
+| [dotnet-inventory](dotnet-inventory) | C#, .NET 10, xUnit | A compile-and-test loop with a wrong first attempt, and a `[Fact(Skip = ...)]` rejected | `node examples/run-example.mjs dotnet-inventory` |
 
-The runner copies the project to a temporary folder first, so nothing in this repository changes.
+The runner copies the project to a new temporary folder first, so nothing in this repository changes. That folder, with the session branch, records and report, is left in place and its path is printed at the end; delete it when you are done. `cbm demo` does the same and prints the path on its `Sample project` line.
+
+The ledger-lite demo adds `config/production.json` to the protected paths for its own session, which is why the edit to that file is reverted. The file is not protected by default.
 
 ## Writing your own
 

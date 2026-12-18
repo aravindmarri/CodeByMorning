@@ -23,7 +23,7 @@ We want taking part in this project to be free of harassment for everyone, whate
 
 The maintainer is responsible for clarifying and enforcing these standards, and may remove, edit or reject comments, commits, code, issues and other contributions that do not follow them, and may temporarily or permanently ban a contributor for behaviour they consider inappropriate, threatening, offensive or harmful.
 
-Report unacceptable behaviour privately to the maintainer through the contact options on their GitHub profile, [@aravindmarri](https://github.com/aravindmarri). Reports are reviewed and handled in confidence.
+Report unacceptable behaviour privately to the maintainer, [@aravindmarri](https://github.com/aravindmarri): open a private report from the repository's **Security** tab (**Report a vulnerability**) and mark it as a conduct report. Only the maintainer can see it. Reports are reviewed and handled in confidence.
 
 ## Scope
 

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with `cbm doctor`. It checks most of what goes wrong.
+Start with `cbm doctor`. It checks most of what goes wrong before a session starts. It does not check that Claude Code is signed in.
 
 ## Installing
 
@@ -26,11 +26,23 @@ Start with `cbm doctor`. It checks most of what goes wrong.
 
 **Nothing seems to happen.** `cbm status` shows the current step. A single attempt can take many minutes. For a detached session the engine log is `.codebymorning/sessions/<id>/engine.log`.
 
-**The session paused with a usage limit.** If the reset is within the time budget the engine waits by itself. Otherwise run `cbm resume` after the reset, with `--for 2h` if the budget is used up.
+**The session paused with a usage limit.** During implementation the engine waits by itself when the assistant gives a reset time that it can read with certainty and that is within the time budget and `limits.maxUsageWaitMinutes`. In the other cases (no reset time, a reset time with a zone abbreviation such as `PST` or with a date, a third wait in a row for the same requirement that did not help, a limit during planning, a rate-limit or overload error) it pauses.
+
+**"The session guard did not work when tested".** Before it starts an assistant, CodeByMorning runs its guard hook once and requires it to deny a `git push`. If that fails, no assistant is started and the session pauses. Check that Node.js and CodeByMorning are installed where a shell can run them, then run `cbm resume`.
+
+**"The path ... contains characters that cannot be passed safely to the session guard".** The guard command is passed to a shell, so the paths of the project, Node.js and CodeByMorning may contain only letters, digits, spaces and `. _ - / : ~ + @ , ( ) =`. Move the project to such a path and start again.
+
+**"Unknown option".** A command was given an option it does not have. `cbm --help` lists the options. Run `cbm resume` after the reset, with `--for 2h` if the budget is used up.
+
+**The session stopped hours before the `--until` time.** A session works for at most `limits.maxDurationMinutes` (8 hours by default) whatever `--until` says. Run `cbm resume --for 3h`, and next time pass `--for` as well.
+
+**A requirement is only "partially verified" although every check passed.** It has no acceptance command of its own, or it has a manual step. Give `--focus` runs a `--check`, or put a `command` in the plan's `verification`.
+
+**A requirement failed with "files changed; the limit for this session is ...".** The session's total change went over `limits.maxChangedFiles` or `limits.maxChangedLines`. Split the request, or raise the limit.
 
 **A requirement failed because the same verification failure repeated.** The assistant was stuck. Look at the evidence with `cbm review R#`, then give it a hint: `cbm fix R# "what to do differently"`.
 
-**A verification command "will not be run".** A plan proposed a command outside the allowed shape. Add the command's prefix to `allowedCommands` if you trust it, or put it in `checks`.
+**A verification command "will not be run".** A plan proposed a command outside the allowed shape. If the reason given is that it does not start with an authorised command, add its prefix to `allowedCommands`. For any other reason (shell operators, an option that is not on the short list, a path outside the project) a prefix does not help: put the command in `checks`, or add the exact, complete command to `allowedCommands`.
 
 **The computer went to sleep.** The session stopped where it was. `cbm resume` continues from the last checkpoint.
 

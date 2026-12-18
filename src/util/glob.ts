@@ -2,13 +2,20 @@ import { toPosix } from './fs.js';
 
 const cache = new Map<string, RegExp>();
 
+/** Windows and macOS file systems ignore case by default, so `.ENV` and `.env` are the same file there. */
+export function caseInsensitive(platform: string = process.platform): boolean {
+  return platform === 'win32' || platform === 'darwin';
+}
+
 /**
  * Minimal glob support: `**` crosses directories, `*` stays inside one path
  * segment, `?` matches one character. A pattern without a slash matches the
  * file name at any depth (like .gitignore). A trailing slash matches a directory.
  */
-export function globToRegExp(pattern: string): RegExp {
-  const cached = cache.get(pattern);
+export function globToRegExp(pattern: string, platform: string = process.platform): RegExp {
+  const ignoreCase = caseInsensitive(platform);
+  const key = `${ignoreCase ? 'i' : 's'}:${pattern}`;
+  const cached = cache.get(key);
   if (cached) return cached;
   let glob = toPosix(pattern.trim()).replace(/^\.\//, '');
   if (glob.endsWith('/')) glob += '**';
@@ -34,12 +41,12 @@ export function globToRegExp(pattern: string): RegExp {
       source += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
     }
   }
-  const compiled = new RegExp(`^${source}$`, process.platform === 'win32' ? 'i' : '');
-  cache.set(pattern, compiled);
+  const compiled = new RegExp(`^${source}$`, ignoreCase ? 'i' : '');
+  cache.set(key, compiled);
   return compiled;
 }
 
-export function matchesAny(file: string, patterns: readonly string[]): string | undefined {
+export function matchesAny(file: string, patterns: readonly string[], platform: string = process.platform): string | undefined {
   const normalized = toPosix(file).replace(/^\.\//, '');
-  return patterns.find((p) => globToRegExp(p).test(normalized));
+  return patterns.find((p) => globToRegExp(p, platform).test(normalized));
 }

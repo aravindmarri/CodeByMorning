@@ -1,9 +1,31 @@
-const SECRET_NAME =
-  /(?:^|_)(?:TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY)(?:_|$)|^(?:ANTHROPIC|OPENAI|AWS|AZURE|GCP|GOOGLE|GH|GITHUB|NPM|DOCKER|SLACK|STRIPE)_.*(?:KEY|TOKEN|SECRET|AUTH)/i;
+/** Names whose value is itself a credential: tokens, keys, passwords, connection strings and signed URLs. */
+const SECRET_VALUE_NAME = new RegExp(
+  [
+    '(?:^|_)(?:TOKEN|SECRET|SECRETS|PASSWORD|PASSWD|PASSPHRASE|PWD|PAT|CREDENTIALS?|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|AUTH|DSN)(?:_|$)',
+    '(?:PASSWORD|PASSWD|PASSPHRASE|APIKEY|SECRET|TOKEN)$',
+    '^(?:ANTHROPIC|OPENAI|AWS|AZURE|GCP|GOOGLE|GH|GITHUB|GITLAB|NPM|DOCKER|SLACK|STRIPE)_.*(?:KEY|TOKEN|SECRET|AUTH|PAT)',
+    '(?:^|_)(?:DATABASE|DB|REDIS|MONGO|MONGODB|POSTGRES|POSTGRESQL|MYSQL|AMQP|RABBITMQ)_?(?:URL|URI)(?:_|$)',
+    '(?:^|_)CONNECTION_?STRINGS?(?:_|$)',
+    'WEBHOOK',
+  ].join('|'),
+  'i',
+);
 
-/** True when a variable name looks like it holds a credential. */
+/** Names that hold no secret themselves but hand a process the means to act as the developer. */
+const ACCESS_NAME =
+  /^(?:SSH_AUTH_SOCK|SSH_AGENT_PID|KUBECONFIG|GOOGLE_APPLICATION_CREDENTIALS|AWS_SHARED_CREDENTIALS_FILE|AWS_CONFIG_FILE|DOCKER_CONFIG|NPM_CONFIG_USERCONFIG|GIT_ASKPASS|SSH_ASKPASS)$/i;
+
+/** The working directory variable ends in PWD and is not a password. */
+const NOT_SECRET = /^(?:PWD|OLDPWD)$/i;
+
+/** True when a variable's value should be treated as a credential wherever it shows up. */
+export function holdsSecretValue(name: string): boolean {
+  return !NOT_SECRET.test(name) && !ACCESS_NAME.test(name) && SECRET_VALUE_NAME.test(name);
+}
+
+/** True when a variable name looks like it holds a credential or grants access to one. */
 export function looksSecret(name: string): boolean {
-  return SECRET_NAME.test(name);
+  return holdsSecretValue(name) || ACCESS_NAME.test(name);
 }
 
 /**
@@ -21,4 +43,18 @@ export function scrubEnv(source: NodeJS.ProcessEnv, keep: readonly string[] = []
     result[name] = value;
   }
   return result;
+}
+
+/**
+ * Values of credential-named variables, longest first, so text can be searched
+ * for them literally. Short values are left out: they would match ordinary words.
+ */
+export function secretValues(source: NodeJS.ProcessEnv, minLength = 8): string[] {
+  const values = new Set<string>();
+  for (const name of Object.keys(source)) {
+    const value = source[name];
+    if (value === undefined || value.length < minLength || !holdsSecretValue(name)) continue;
+    values.add(value);
+  }
+  return [...values].sort((a, b) => b.length - a.length);
 }

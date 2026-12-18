@@ -12,6 +12,8 @@ The suite drives the real engine with a scripted provider that makes pre-written
 npm test
 ```
 
+`npm test` runs `npm run build` first, then compiles and runs the tests.
+
 ## Failure scenarios
 
 | # | Scenario | Result |
@@ -34,7 +36,7 @@ npm test
 | 13 | An unexpected branch change in the worktree is detected and undone on resume | Pass |
 | 13b | A rewritten session branch stops the resume instead of guessing | Pass |
 | 14 | Reaching the deadline pauses cleanly and keeps verified work | Pass |
-| 14b | An explicit `--until` deadline in the past starts no work | Pass |
+| 14b | A session whose deadline has already passed starts no work | Pass |
 | 15 | A repository path containing spaces works end to end | Pass |
 | 16 | A partially verifiable feature is reported as partially verified, never as verified | Pass |
 | 16b | A verification command outside the allow-list is never run | Pass |
@@ -48,16 +50,16 @@ npm test
 
 ## Unit and packaging tests
 
-28 further tests cover the parts in isolation: duration and deadline parsing, path patterns, credential detection and redaction, environment scrubbing, test-output parsing for nine runners, baseline comparison, the command allow-list, test-file recognition, the integrity rules across ecosystems (including changes that must not be flagged), scope rules, dependency manifests, configuration validation, plan normalisation, the tool-call guard, classification of Claude Code results, JSON extraction from model output, checksummed state, terminal fallbacks, version agreement across manifests, the skill's frontmatter, documentation links, agreement between documented and implemented commands, CLI usage errors, `cbm audit` on an ordinary branch, and workflow pinning.
+93 further tests, in `tests/unit.test.ts`, `tests/package.test.ts`, `tests/cli.test.ts`, `tests/regressions.test.ts` and `tests/security.test.ts`, cover command-line errors, regression cases, the safety measures described in [docs/safety.md](../docs/safety.md), and the parts in isolation: duration and deadline parsing, path patterns, credential detection and redaction, environment scrubbing, test-output parsing for seven runners (node:test, Jest, Vitest, pytest, `dotnet test`, `go test` and `cargo test`; the Mocha and Maven parsers have no test), baseline comparison, the command allow-list, test-file recognition, the integrity rules across ecosystems (including changes that must not be flagged), scope rules, dependency manifests, configuration validation, plan normalisation, the tool-call guard, classification of Claude Code results, JSON extraction from model output, checksummed state, terminal fallbacks, version agreement across manifests, the skill's frontmatter, documentation links, agreement between documented and implemented commands, CLI usage errors, `cbm audit` on an ordinary branch, and workflow pinning. There is no unit test for stack detection.
 
 ## Results for 0.1.0
 
 | Run | Environment | Result |
 | --- | --- | --- |
-| `npm test` | Windows 11, Node 24.22, git 2.45 | 57 of 57 pass, about 2 min 45 s |
-| `npm test` | GitHub Actions: Ubuntu, Windows, macOS with Node 22 and 24 | See the [CI runs](https://github.com/aravindmarri/CodeByMorning/actions/workflows/ci.yml) |
+| `npm test` | Windows 11, Node 24.22, git 2.45 | 122 of 122 pass, about 4 min |
+| `npm test` | GitHub Actions: Ubuntu, Windows, macOS with Node 22, 24 and 26 | Run in CI; no run is recorded here yet. See the [CI workflow](https://github.com/aravindmarri/CodeByMorning/actions/workflows/ci.yml) |
 | `node bin/cbm.js demo` | Windows 11 | 3 of 4 requirements verified, 1 blocked, 2 false completion claims rejected, 1 protected file reverted, 1 reviewer objection corrected; verdict NEEDS ATTENTION, as designed |
-| `node examples/run-example.mjs dotnet-inventory` | Windows 11, .NET SDK 11 targeting net8.0 | 2 of 2 requirements verified after 2 rejected claims; 9 tests pass, 5 new |
+| `node examples/run-example.mjs dotnet-inventory` | Windows 11, Node 24.22, .NET SDK 11.0.100 targeting net10.0 | 2 of 2 requirements verified after 2 rejected claims; 9 tests pass, 5 new; verdict READY FOR REVIEW; 2 min 32 s |
 | `claude plugin validate .` | Claude Code 2.1.332 | Validation passed |
 
 ## What was not tested
@@ -65,7 +67,10 @@ npm test
 - **A complete session with a real model.** One was attempted with Claude Code 2.1.332 on the sample project. Claude Code could not authenticate on the test machine (its saved sign-in had expired), so the session stopped at the planning step. CodeByMorning reported that the assistant was not signed in, paused without changing anything, and told the user how to continue. That exercised the failure path only. Until a full run is recorded here, the Claude Code provider is marked Experimental.
 - **Installing the plugin through `/plugin install`.** The manifests validate; the interactive install was not exercised.
 - **Long sessions.** No test runs for hours. Time limits and usage-limit waits are tested with shortened clocks.
-- **Python, Go, Rust, Java and Swift projects end to end.** Their detection and output parsers are unit-tested only.
+- **Python, Go, Rust, Java and Swift projects end to end.** The pytest, `go test` and `cargo test` output parsers are unit-tested. The Maven parser and the detection of these stacks are not tested at all, and output from Swift, Gradle and Python `unittest` is not parsed.
+- **Linux, macOS, and Node 22 and 26.** The CI workflow runs the suite on them, but no CI run is recorded here yet. The only recorded suite run is on Windows 11 with Node 24.
+- **Failure handling with a real model.** Every scenario above was run with the scripted assistant.
+- **`cbm pr --create`.** No test pushes a branch or calls `gh`.
 - **Model quality.** Nothing here measures how good an assistant's code is, how many requests succeed, or how much time is saved. No such numbers are claimed anywhere in this project.
 
 ## Adding a recorded run

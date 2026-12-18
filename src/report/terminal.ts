@@ -1,6 +1,6 @@
 import { type Painter, pad } from '../util/term.js';
 import { formatClock, formatDuration } from '../util/time.js';
-import { type ReportModel, STATUS_LABEL, type Tone, statusTone } from './model.js';
+import { type ReportModel, STATUS_LABEL, type Tone, greetingFor, statusTone } from './model.js';
 
 function tone(p: Painter, t: Tone, text: string): string {
   return t === 'ok' ? p.ok(text) : t === 'warn' ? p.warn(text) : t === 'bad' ? p.bad(text) : p.info(text);
@@ -11,20 +11,20 @@ function mark(p: Painter, t: Tone): string {
 }
 
 function greeting(model: ReportModel): string {
-  const hour = new Date(model.finishedAt ?? model.generatedAt).getHours();
-  const part = hour < 12 ? 'GOOD MORNING' : hour < 18 ? 'GOOD AFTERNOON' : 'GOOD EVENING';
+  const part = greetingFor(model).toUpperCase();
   return model.greetingName ? `${part}, ${model.greetingName.toUpperCase()}` : part;
 }
 
 /** The summary a developer reads first. Designed to be understood in well under a minute. */
 export function renderTerminal(model: ReportModel, p: Painter): string {
+  ellipsis = p.sym.arrow === '->' ? '...' : '…';
   const out: string[] = [];
   const row = (label: string, value: string | number) => out.push(`  ${pad(label, 26)}${value}`);
 
   out.push('');
   out.push(`  ${p.bold(greeting(model))}`);
   out.push(`  ${p.dim(model.status === 'completed' ? 'Your session has finished.' : model.verdict.sentence)}`);
-  if (model.provider.simulated) out.push(`  ${p.warn('SIMULATED AGENT')} ${p.dim('scripted edits; verification and git are real')}`);
+  if (model.provider.simulated) out.push(`  ${p.warn('SIMULATED AGENT')} scripted edits; verification and git are real`);
   out.push('');
 
   row('Duration', formatDuration(model.productiveMs));
@@ -46,13 +46,13 @@ export function renderTerminal(model: ReportModel, p: Painter): string {
   row('Critical issues', model.criticalIssues ? p.bad(String(model.criticalIssues)) : '0');
   out.push('');
   out.push(`  ${tone(p, model.verdict.tone, p.bold(model.verdict.label))}`);
-  if (model.status === 'completed') out.push(`  ${p.dim(model.verdict.sentence)}`);
+  if (model.status === 'completed') out.push(`  ${model.verdict.sentence}`);
   out.push('');
 
   const section = (title: string) => out.push(`  ${p.bold(title)}`);
   const done = model.requirements.filter((r) => r.status === 'verified');
   if (done.length > 0) {
-    section('Completed');
+    section('Verified');
     for (const r of done) out.push(`  ${p.ok(p.sym.ok)} ${r.id} ${r.title}${r.attempts > 1 ? p.dim(`  (${r.attempts} attempts)`) : ''}`);
     out.push('');
   }
@@ -98,7 +98,10 @@ export function renderTerminal(model: ReportModel, p: Painter): string {
   return out.join('\n');
 }
 
+/** Set per render so plain-ASCII terminals never receive a Unicode ellipsis. */
+let ellipsis = '…';
+
 function clip(text: string, max: number): string {
   const single = text.replace(/\s+/g, ' ').trim();
-  return single.length > max ? `${single.slice(0, max - 1)}…` : single;
+  return single.length > max ? `${single.slice(0, max - ellipsis.length)}${ellipsis}` : single;
 }

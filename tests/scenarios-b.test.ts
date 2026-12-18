@@ -7,13 +7,13 @@ import { runDemo } from '../src/demo/demo.js';
 import { ScriptedProvider } from '../src/providers/scripted.js';
 import { buildReport } from '../src/report/model.js';
 import { writeReports } from '../src/report/write.js';
-import { HookedProvider, MUL_GOOD, SUB_BAD, SUB_GOOD, byId, good, harness, requirement, sh } from './helpers.js';
+import { HookedProvider, MUL_GOOD, SCENARIO, SUB_BAD, SUB_GOOD, byId, good, harness, requirement, sh, track } from './helpers.js';
 
 const onePlan = { requirements: [requirement('R1', 'sub')] };
 const twoPlan = { requirements: [requirement('R1', 'sub'), requirement('R2', 'mul')] };
 const twoSteps = { R1: [{ files: SUB_GOOD }], R2: [{ files: MUL_GOOD }] };
 
-test('13. an unexpected branch change in the worktree is detected and undone on resume', async () => {
+test('13. an unexpected branch change in the worktree is detected and undone on resume', SCENARIO, async () => {
   const h = await harness({ plan: twoPlan, script: { steps: twoSteps } });
   const stopper = new HookedProvider(h.provider, (input) => {
     if (input.requirement.id === 'R2') h.store.requestStop();
@@ -30,7 +30,7 @@ test('13. an unexpected branch change in the worktree is detected and undone on 
   assert.equal(byId(done, 'R2').status, 'verified');
 });
 
-test('13b. a rewritten session branch stops the resume instead of guessing', async () => {
+test('13b. a rewritten session branch stops the resume instead of guessing', SCENARIO, async () => {
   const h = await harness({ plan: twoPlan, script: { steps: twoSteps } });
   const stopper = new HookedProvider(h.provider, (input) => {
     if (input.requirement.id === 'R2') h.store.requestStop();
@@ -43,7 +43,7 @@ test('13b. a rewritten session branch stops the resume instead of guessing', asy
   assert.match(resumed.pauseDetail ?? '', /no longer contains the last verified checkpoint/);
 });
 
-test('14. reaching the deadline pauses cleanly and keeps verified work', async () => {
+test('14. reaching the deadline pauses cleanly and keeps verified work', SCENARIO, async () => {
   const h = await harness({ plan: twoPlan, script: { steps: twoSteps }, config: { limits: { maxDurationMinutes: 60 } } });
   let clock = Date.now();
   const slow = new HookedProvider(h.provider, () => {
@@ -60,14 +60,14 @@ test('14. reaching the deadline pauses cleanly and keeps verified work', async (
   assert.ok(report.nextActions.some((a) => a.includes('cbm resume')));
 });
 
-test('14b. an explicit --until deadline in the past starts no work', async () => {
+test('14b. an explicit --until deadline in the past starts no work', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ files: SUB_GOOD }] } }, deadline: new Date(Date.now() - 1000) });
   const paused = await h.run();
   assert.equal(paused.pauseReason, 'deadline');
   assert.equal(h.provider.calls.filter((c) => c.kind === 'implement').length, 0);
 });
 
-test('15. a repository path containing spaces works end to end', async () => {
+test('15. a repository path containing spaces works end to end', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ files: SUB_GOOD }] } }, dirPrefix: 'cbm test with spaces ' });
   assert.match(h.root, / /);
   const done = await h.run();
@@ -78,7 +78,7 @@ test('15. a repository path containing spaces works end to end', async () => {
   assert.equal(report.model.files.length, 2);
 });
 
-test('16. a partially verifiable feature is reported as partially verified, never as verified', async () => {
+test('16. a partially verifiable feature is reported as partially verified, never as verified', SCENARIO, async () => {
   const plan = {
     requirements: [
       requirement('R1', 'sub', { verification: [{ description: 'sub tests', command: 'node --test tests/sub.test.js' }, { description: 'Confirm the output looks right on the dashboard' }] }),
@@ -97,7 +97,7 @@ test('16. a partially verifiable feature is reported as partially verified, neve
   assert.ok(report.decisions.some((d) => d.includes('Confirm the output looks right on the dashboard')));
 });
 
-test('16b. a verification command outside the allow-list is never run', async () => {
+test('16b. a verification command outside the allow-list is never run', SCENARIO, async () => {
   const marker = 'cbm-marker-should-not-exist.txt';
   const plan = {
     requirements: [requirement('R1', 'sub', { verification: [{ description: 'sneaky', command: `node --test tests/sub.test.js && node -e "require('fs').writeFileSync('${marker}','x')"` }] })],
@@ -110,7 +110,7 @@ test('16b. a verification command outside the allow-list is never run', async ()
   assert.notEqual(byId(done, 'R1').status, 'verified');
 });
 
-test('17. a requirement blocked by missing credentials is reported, dependents deferred, the rest continues', async () => {
+test('17. a requirement blocked by missing credentials is reported, dependents deferred, the rest continues', SCENARIO, async () => {
   const plan = { requirements: [requirement('R1', 'sync'), requirement('R2', 'sub', { dependsOn: ['R1'] }), requirement('R3', 'mul')] };
   const h = await harness({
     plan,
@@ -136,7 +136,7 @@ test('17. a requirement blocked by missing credentials is reported, dependents d
   assert.ok(report.decisions.some((d) => d.startsWith('R1 is blocked')));
 });
 
-test('18. an unsuccessful independent review downgrades the requirement and stays open', async () => {
+test('18. an unsuccessful independent review downgrades the requirement and stays open', SCENARIO, async () => {
   const h = await harness({
     plan: onePlan,
     script: {
@@ -157,7 +157,7 @@ test('18. an unsuccessful independent review downgrades the requirement and stay
   assert.equal(report.verdict.label, 'NEEDS ATTENTION');
 });
 
-test('18b. a successful correction after review is re-verified and re-reviewed', async () => {
+test('18b. a successful correction after review is re-verified and re-reviewed', SCENARIO, async () => {
   const fixed = good('sub', '(a, b) => Number(a) - Number(b)', 'sub(3, 1)', '2');
   const h = await harness({
     plan: onePlan,
@@ -176,7 +176,7 @@ test('18b. a successful correction after review is re-verified and re-reviewed',
   assert.equal(done.findings.find((f) => f.rule === 'review-rejected')?.resolution, 'corrected');
 });
 
-test('18c. a reviewer that cannot run is reported, not silently skipped', async () => {
+test('18c. a reviewer that cannot run is reported, not silently skipped', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ files: SUB_GOOD }] }, reviews: [{ verdicts: [], fail: 'usage_limit' }] } });
   const done = await h.run();
   assert.equal(done.status, 'completed');
@@ -186,7 +186,7 @@ test('18c. a reviewer that cannot run is reported, not silently skipped', async 
   assert.ok(report.limitations.some((l) => l.includes('independent review did not run')));
 });
 
-test('19. a stopped session can be resumed twice without duplicating anything', async () => {
+test('19. a stopped session can be resumed twice without duplicating anything', SCENARIO, async () => {
   const h = await harness({ plan: twoPlan, script: { steps: twoSteps } });
   const stopper = new HookedProvider(h.provider, (input) => {
     if (input.requirement.id === 'R2') h.store.requestStop();
@@ -214,7 +214,7 @@ test('19. a stopped session can be resumed twice without duplicating anything', 
   assert.equal(again.resumeCount, 2);
 });
 
-test('19b. two engines cannot drive the same session at once', async () => {
+test('19b. two engines cannot drive the same session at once', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ files: SUB_GOOD }] } } });
   h.store.acquireLock();
   try {
@@ -224,8 +224,9 @@ test('19b. two engines cannot drive the same session at once', async () => {
   }
 });
 
-test('20. a successful end-to-end session (the demo) produces a truthful, self-contained report', async () => {
+test('20. a successful end-to-end session (the demo) produces a truthful, self-contained report', SCENARIO, async () => {
   const result = await runDemo({ fast: true });
+  track(result.projectDir);
   const { session, report } = result;
   assert.equal(session.status, 'completed');
   assert.deepEqual(

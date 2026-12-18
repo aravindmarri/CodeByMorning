@@ -33,7 +33,8 @@ This is a list of intentions, not promises. Nothing here is implemented unless [
 
 ## Good first issues
 
-- Add a test-output parser for a runner not yet recognised (PHPUnit, RSpec, `dotnet test` with NUnit output).
+- Add a test-output parser for a runner not yet recognised (Swift's `swift test`, Gradle, Python `unittest`, PHPUnit, RSpec, `dotnet test` with NUnit output).
+- Add unit tests for the Mocha and Maven parsers and for stack detection (`src/core/detect.ts`), which have none.
 - Add skip-marker patterns for Kotlin, PHP and Ruby to the integrity scan.
 - Add a Python example under `examples/` with a scripted session, in the style of `examples/dotnet-inventory`.
 - `cbm report --format html --out <file>` to write the report somewhere specific.

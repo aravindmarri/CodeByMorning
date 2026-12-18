@@ -1,3 +1,4 @@
+import { plainLine, redact } from '../util/redact.js';
 import { nowIso } from '../util/time.js';
 import type { Priority, Requirement, RequirementStatus, VerificationSpec } from './types.js';
 
@@ -8,14 +9,20 @@ export interface RawPlan {
   notes?: unknown;
 }
 
+/** Plan text is written by an agent: it is flattened to one printable line and stripped of anything credential-shaped. */
+const clean = (value: string): string => redact(plainLine(value));
+
 function text(value: unknown, fallback = ''): string {
-  return typeof value === 'string' ? value.trim() : fallback;
+  return typeof value === 'string' ? clean(value) : fallback;
 }
 
 function texts(value: unknown): string[] {
-  if (typeof value === 'string') return value.trim() ? [value.trim()] : [];
+  if (typeof value === 'string') return clean(value) ? [clean(value)] : [];
   if (!Array.isArray(value)) return [];
-  return value.filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim());
+  return value
+    .filter((v): v is string => typeof v === 'string')
+    .map(clean)
+    .filter((v) => v !== '');
 }
 
 function priority(value: unknown): Priority {
@@ -56,7 +63,7 @@ export function buildLedger(raw: unknown, request: string): { requirements: Requ
     for (const [i, v] of rawVerification.entries()) {
       const vid = `${id}.V${i + 1}`;
       if (typeof v === 'string') {
-        verification.push({ id: vid, kind: 'manual', description: v.trim() });
+        verification.push({ id: vid, kind: 'manual', description: clean(v) });
       } else if (typeof v === 'object' && v !== null) {
         const spec = v as Record<string, unknown>;
         const command = text(spec.command);
@@ -115,16 +122,18 @@ export function setStatus(requirement: Requirement, status: RequirementStatus, r
   requirement.history.push({ at: nowIso(), status, reason });
 }
 
-const DONE: RequirementStatus[] = ['verified', 'partially_verified'];
+/** Statuses whose work is committed on the session branch, so dependents can build on it. */
+const DONE: RequirementStatus[] = ['verified', 'partially_verified', 'implemented'];
 const DEAD: RequirementStatus[] = ['blocked', 'failed', 'deferred'];
 
-/** The next requirement whose dependencies are satisfied, in priority then plan order. */
+/**
+ * The next requirement whose dependencies are satisfied, in priority then plan order.
+ * `implemented` is an end state for a run: the work is committed and only a human can confirm it.
+ */
 export function nextRunnable(requirements: Requirement[]): Requirement | undefined {
   const byId = new Map(requirements.map((r) => [r.id, r]));
   const order: Priority[] = ['must', 'should', 'could'];
-  const candidates = requirements.filter(
-    (r) => (r.status === 'pending' || r.status === 'in_progress' || r.status === 'implemented') && r.dependsOn.every((d) => DONE.includes(byId.get(d)?.status ?? 'pending')),
-  );
+  const candidates = requirements.filter((r) => (r.status === 'pending' || r.status === 'in_progress') && r.dependsOn.every((d) => DONE.includes(byId.get(d)?.status ?? 'pending')));
   candidates.sort((a, b) => order.indexOf(a.priority) - order.indexOf(b.priority));
   return candidates[0];
 }

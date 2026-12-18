@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node: [22, 24]
+        node: [22, 24, 26]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,7 +52,7 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - name: dist/ matches the sources
-        run: git diff --exit-code -- dist
+        run: test -z "$(git status --porcelain -- dist)"
       - name: Package contents
         run: npm pack --dry-run
 
@@ -69,5 +69,5 @@ jobs:
           node-version: 22
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
       - run: node examples/run-example.mjs dotnet-inventory --expect-verified

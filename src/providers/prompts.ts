@@ -90,6 +90,7 @@ Rules for the plan:
 3. "acceptance" lists observable criteria a reviewer could check.
 4. "verification" lists how the engine will check the requirement. Give a "command" only when it is a single command that starts with one of these authorised prefixes and uses no shell operators (no ; & | > <):
 ${input.allowedCommands.map((c) => `   - ${c}`).join('\n') || '   - (none)'}
+   A command is only for running tests, linters, type checks or builds. One that names a deploy, publish, release, push, migration or reset script, goal or task is never run, and neither is a package script that is not named like a test, lint, type-check or build script.
    The command may run a test file that does not exist yet; the implementer will create it. Prefer a focused command (one test file or filter) over the whole suite. If something can only be judged by a person (visual design, credentials, external services), give a description without a command.
 5. "files" lists the paths or directories you expect to change, including new test files.
 6. "dependsOn" lists requirement ids that must finish first. Keep requirements independent where you can.

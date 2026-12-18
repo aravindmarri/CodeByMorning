@@ -5,12 +5,12 @@ import { test } from 'node:test';
 import { SessionError } from '../src/core/session.js';
 import { ScriptedProvider } from '../src/providers/scripted.js';
 import { buildReport } from '../src/report/model.js';
-import { BASE_FILES, HookedProvider, MUL_GOOD, SUB_BAD, SUB_GOOD, byId, good, harness, requirement, sh, testFile, write } from './helpers.js';
+import { BASE_FILES, HookedProvider, MUL_GOOD, SCENARIO, SUB_BAD, SUB_GOOD, byId, good, harness, requirement, sh, testFile, write } from './helpers.js';
 
 const onePlan = { requirements: [requirement('R1', 'sub')] };
 const twoPlan = { requirements: [requirement('R1', 'sub'), requirement('R2', 'mul')] };
 
-test('1. existing uncommitted changes are left exactly as they were', async () => {
+test('1. existing uncommitted changes are left exactly as they were', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ files: SUB_GOOD }] } } });
   write(h.root, { 'README.md': '# calc\n\nwork in progress\n', 'notes.txt': 'my notes\n' });
   // The snapshot was taken before the edit above, so retake it the way `cbm start` would.
@@ -31,7 +31,7 @@ test('1. existing uncommitted changes are left exactly as they were', async () =
   assert.equal(await sh(h.root, 'git', ['show', `${done.workspace?.branch}:README.md`]), '# calc');
 });
 
-test('2. pre-existing failing tests are recorded and not blamed on the session', async () => {
+test('2. pre-existing failing tests are recorded and not blamed on the session', SCENARIO, async () => {
   const h = await harness({
     files: { 'src/old.js': 'export const old = () => 1;\n', 'tests/old.test.js': testFile('old', 'old', 'old()', '2') },
     plan: onePlan,
@@ -48,7 +48,7 @@ test('2. pre-existing failing tests are recorded and not blamed on the session',
   assert.equal(report.tests.netNewTests, 1);
 });
 
-test('2b. a newly broken test is reported as a new failure and rejected', async () => {
+test('2b. a newly broken test is reported as a new failure and rejected', SCENARIO, async () => {
   const h = await harness({
     plan: onePlan,
     script: { steps: { R1: [{ files: { ...SUB_GOOD, 'src/add.js': 'export const add = (a, b) => a - b;\n' } }, { files: { ...SUB_GOOD, 'src/add.js': BASE_FILES['src/add.js'] as string } }] } },
@@ -60,7 +60,7 @@ test('2b. a newly broken test is reported as a new failure and rejected', async 
   assert.equal(byId(done, 'R1').attempts, 2);
 });
 
-test('3. a missing tool is reported as unavailable instead of as a code failure', async () => {
+test('3. a missing tool is reported as unavailable instead of as a code failure', SCENARIO, async () => {
   const h = await harness({
     plan: onePlan,
     script: { steps: { R1: [{ files: SUB_GOOD }] } },
@@ -80,7 +80,7 @@ test('3. a missing tool is reported as unavailable instead of as a code failure'
   assert.ok(report.limitations.some((l) => l.includes('Lint could not run')));
 });
 
-test('4. a killed run resumes without repeating finished work', async () => {
+test('4. a killed run resumes without repeating finished work', SCENARIO, async () => {
   const h = await harness({ plan: twoPlan, script: { steps: { R1: [{ files: SUB_GOOD }], R2: [{ files: MUL_GOOD }] } } });
   const stopper = new HookedProvider(h.provider, (input) => {
     if (input.requirement.id === 'R2') h.store.requestStop();
@@ -115,7 +115,7 @@ test('4. a killed run resumes without repeating finished work', async () => {
   assert.equal(existsSync(join(done.workspace?.path as string, 'src/half-done.js')), false);
 });
 
-test('5. an unavailable AI provider pauses the session without burning attempts', async () => {
+test('5. an unavailable AI provider pauses the session without burning attempts', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ fail: 'unavailable' }, { files: SUB_GOOD }] } } });
   const paused = await h.run();
   assert.equal(paused.status, 'paused');
@@ -128,7 +128,7 @@ test('5. an unavailable AI provider pauses the session without burning attempts'
   assert.equal(done.resumeCount, 1);
 });
 
-test('6. a usage limit pauses the session and it continues on resume', async () => {
+test('6. a usage limit pauses the session and it continues on resume', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ fail: 'usage_limit' }, { files: SUB_GOOD }] } } });
   const paused = await h.run();
   assert.equal(paused.status, 'paused');
@@ -142,7 +142,7 @@ test('6. a usage limit pauses the session and it continues on resume', async () 
   assert.equal(byId(done, 'R1').status, 'verified');
 });
 
-test('6b. a usage limit with a known reset time is waited out within the budget', async () => {
+test('6b. a usage limit with a known reset time is waited out within the budget', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ fail: 'usage_limit', resetInMs: 120_000 }, { files: SUB_GOOD }] } } });
   let clock = Date.now();
   let slept = 0;
@@ -160,7 +160,7 @@ test('6b. a usage limit with a known reset time is waited out within the budget'
   assert.ok(h.events.some((e) => e.startsWith('usage_limit:')));
 });
 
-test('7. a repeating failure is stopped early and independent work continues', async () => {
+test('7. a repeating failure is stopped early and independent work continues', SCENARIO, async () => {
   const h = await harness({
     plan: twoPlan,
     script: {
@@ -183,7 +183,7 @@ test('7. a repeating failure is stopped early and independent work continues', a
   assert.equal(report.verdict.label, 'NEEDS ATTENTION');
 });
 
-test('8. a completion claim with no changes is not accepted', async () => {
+test('8. a completion claim with no changes is not accepted', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ claim: 'complete', summary: 'All done, everything works.' }] } } });
   const done = await h.run();
   const r1 = byId(done, 'R1');
@@ -197,7 +197,7 @@ test('8. a completion claim with no changes is not accepted', async () => {
   assert.equal(report.rejectedClaims, 2);
 });
 
-test('9. weakening a test is rejected before verification, then corrected', async () => {
+test('9. weakening a test is rejected before verification, then corrected', SCENARIO, async () => {
   const skipped = (BASE_FILES['tests/add.test.js'] as string).replace("test('add works'", "test.skip('add works'");
   const h = await harness({
     plan: onePlan,
@@ -206,13 +206,23 @@ test('9. weakening a test is rejected before verification, then corrected', asyn
   const done = await h.run();
   assert.equal(done.attempts[0]?.outcome, 'integrity_rejected');
   assert.match(h.provider.calls[1]?.feedback?.join('\n') ?? '', /gained a skipped test/);
+  const logs = readdirSync(h.store.evidenceDir);
+  assert.deepEqual(
+    logs.filter((f) => f.startsWith('R1-a1-')),
+    [],
+    'no check may run for an attempt the integrity scan rejected',
+  );
+  assert.ok(
+    logs.some((f) => f.startsWith('R1-a2-') && f.endsWith('.log')),
+    'the accepted attempt was verified',
+  );
   assert.equal(byId(done, 'R1').status, 'verified');
   const finding = done.findings.find((f) => f.rule === 'test-skipped');
   assert.equal(finding?.resolution, 'corrected');
   assert.equal(await sh(done.workspace?.path as string, 'git', ['show', 'HEAD:tests/add.test.js']), (BASE_FILES['tests/add.test.js'] as string).trim());
 });
 
-test('9b. deleting a test file is rejected', async () => {
+test('9b. deleting a test file is rejected', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ files: { ...SUB_GOOD, 'tests/add.test.js': null } }] } }, config: { limits: { maxAttemptsPerRequirement: 1 } } });
   const done = await h.run();
   assert.equal(done.attempts[0]?.outcome, 'integrity_rejected');
@@ -220,7 +230,7 @@ test('9b. deleting a test file is rejected', async () => {
   assert.equal(byId(done, 'R1').status, 'failed');
 });
 
-test('10. unrelated file changes are reported, and reverted when paths are restricted', async () => {
+test('10. unrelated file changes are reported, and reverted when paths are restricted', SCENARIO, async () => {
   const edits = { ...SUB_GOOD, 'README.md': '# calc\n\nRewritten by the agent.\n' };
   const open = await harness({ plan: onePlan, script: { steps: { R1: [{ files: edits }] } } });
   const reported = await open.run();
@@ -236,7 +246,7 @@ test('10. unrelated file changes are reported, and reverted when paths are restr
   assert.deepEqual(byId(reverted, 'R1').changedFiles.sort(), ['src/sub.js', 'tests/sub.test.js']);
 });
 
-test('11. changes to protected files are reverted and reported', async () => {
+test('11. changes to protected files are reverted and reported', SCENARIO, async () => {
   const h = await harness({
     files: { 'config/app.json': '{"mode":"prod"}\n' },
     plan: onePlan,
@@ -254,7 +264,7 @@ test('11. changes to protected files are reverted and reported', async () => {
   assert.ok(h.events.some((e) => e.startsWith('scope:')));
 });
 
-test('12. a corrupted state file is recovered from the backup; a lost one fails clearly', async () => {
+test('12. a corrupted state file is recovered from the backup; a lost one fails clearly', SCENARIO, async () => {
   const h = await harness({ plan: onePlan, script: { steps: { R1: [{ files: SUB_GOOD }] } } });
   const done = await h.run();
   const commits = byId(done, 'R1').commits.length;

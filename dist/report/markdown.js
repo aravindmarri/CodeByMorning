@@ -1,6 +1,50 @@
 import { formatClock, formatDuration } from '../util/time.js';
 import { STATUS_LABEL } from './model.js';
 const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+/**
+ * Text that came from an agent, a test runner or a file name is data, not markup: characters that
+ * would start formatting, a link, an image, HTML or a mention are neutralised before it is placed in a report.
+ */
+export function inlineMarkdown(text) {
+    return text
+        .replace(/[\r\n]+/g, ' ')
+        .replace(/[\\`*_[\]<>#~]/g, '\\$&')
+        .replace(/!(?=\\\[)/g, '\\!')
+        .replace(/@/g, '@\u200b');
+}
+/** The same for text shown inside a code span, where only the closing backtick matters. */
+const inlineCode = (text) => text.replace(/[\r\n]+/g, ' ').replace(/`/g, "'");
+function escapedForMarkdown(model) {
+    const finding = (f) => ({ ...f, message: inlineMarkdown(f.message) });
+    return {
+        ...model,
+        requirements: model.requirements.map((r) => ({
+            ...r,
+            title: inlineMarkdown(r.title),
+            original: inlineMarkdown(r.original),
+            acceptance: r.acceptance.map(inlineMarkdown),
+            verification: r.verification.map((v) => ({ ...v, description: inlineMarkdown(v.description), ...(v.command !== undefined ? { command: inlineCode(v.command) } : {}) })),
+            risk: inlineMarkdown(r.risk),
+            ...(r.claimSummary !== undefined ? { claimSummary: inlineMarkdown(r.claimSummary) } : {}),
+            ...(r.blocker !== undefined ? { blocker: inlineMarkdown(r.blocker) } : {}),
+            history: r.history.map((h) => ({ ...h, reason: inlineMarkdown(h.reason) })),
+            evidence: r.evidence.map((e) => ({ ...e, summary: inlineMarkdown(e.summary), ...(e.command !== undefined ? { command: inlineCode(e.command) } : {}) })),
+            changedFiles: r.changedFiles.map(inlineCode),
+        })),
+        reviews: model.reviews.map((review) => ({
+            ...review,
+            verdicts: review.verdicts.map((v) => ({ ...v, requirementId: inlineMarkdown(v.requirementId), reason: inlineMarkdown(v.reason) })),
+            notes: review.notes.map(inlineMarkdown),
+        })),
+        tests: { ...model.tests, preExistingFailures: model.tests.preExistingFailures.map(inlineMarkdown), newFailures: model.tests.newFailures.map(inlineMarkdown) },
+        openFindings: model.openFindings.map(finding),
+        handledFindings: model.handledFindings.map(finding),
+        decisions: model.decisions.map(inlineMarkdown),
+        notes: model.notes.map(inlineMarkdown),
+        files: model.files.map((f) => ({ ...f, path: inlineCode(f.path) })),
+        commits: model.commits.map((c) => ({ ...c, subject: inlineMarkdown(c.subject) })),
+    };
+}
 function table(headers, rows) {
     return [`| ${headers.join(' | ')} |`, `| ${headers.map(() => '---').join(' | ')} |`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)];
 }
@@ -25,7 +69,8 @@ function summaryRows(model) {
     rows.push(['Files changed', model.files.length], ['Lines', `+${model.linesAdded} / -${model.linesDeleted}`], ['False "done" claims caught', model.rejectedClaims], ['Critical issues', model.criticalIssues]);
     return rows;
 }
-export function renderMarkdown(model) {
+export function renderMarkdown(report) {
+    const model = escapedForMarkdown(report);
     const out = [];
     out.push(`# Morning report: ${model.repoName}`, '');
     out.push(`**${model.verdict.label}.** ${model.verdict.sentence}`, '');
@@ -123,11 +168,14 @@ export function renderMarkdown(model) {
     return out.join('\n');
 }
 /** A pull request description that states plainly what was and was not verified. */
-export function renderPullRequest(model) {
+export function renderPullRequest(report) {
+    const model = escapedForMarkdown(report);
     const out = [];
     const verified = model.requirements.filter((r) => r.status === 'verified');
     const other = model.requirements.filter((r) => r.status !== 'verified' && r.commits.length > 0);
     const untouched = model.requirements.filter((r) => r.commits.length === 0);
+    if (model.provider.simulated)
+        out.push('> The agent in this session was **simulated** (scripted edits). Verification and git operations are real. This is a demonstration, not a change to merge.', '');
     out.push('## Summary', '', ...model.request.split('\n').map((l) => `> ${l}`), '');
     if (verified.length > 0)
         out.push('## Verified', '', ...verified.map((r) => `- **${r.title}** (${r.verification
@@ -144,6 +192,14 @@ export function renderPullRequest(model) {
         out.push(`Pre-existing failures, unchanged by this PR: ${model.tests.preExistingFailures.join('; ')}.`, '');
     if (model.decisions.length > 0)
         out.push('## For the reviewer', '', ...model.decisions.map((d) => `- ${d}`), '');
-    out.push(`Changes: ${model.files.length} files, +${model.linesAdded} / -${model.linesDeleted}. Independent review: ${model.reviewRan ? 'ran' : 'did not run'}.`, '');
+    const risks = model.requirements.filter((r) => r.commits.length > 0 && r.risk);
+    if (risks.length > 0)
+        out.push('## Remaining risks', '', ...risks.map((r) => `- **${r.title}**: ${r.risk}`), '');
+    const review = !model.reviewRan ? 'did not run' : model.provider.simulated ? 'ran (simulated reviewer)' : 'ran';
+    out.push(`Changes: ${model.files.length} file${model.files.length === 1 ? '' : 's'}, +${model.linesAdded} / -${model.linesDeleted}. Independent review: ${review}.`);
+    if (model.rejectedClaims > 0)
+        out.push(`During the session ${model.rejectedClaims} attempt${model.rejectedClaims === 1 ? ' was' : 's were'} reported as complete by the agent and rejected by verification before the work above was accepted.`);
+    out.push('', '"Verified" means the listed checks passed when CodeByMorning ran them and no weakened test was detected. It does not prove the change is correct or complete; please review the diff.', '');
+    out.push(`Generated by CodeByMorning ${model.toolVersion} from recorded session evidence.`, '');
     return out.join('\n');
 }

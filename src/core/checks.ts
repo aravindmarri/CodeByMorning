@@ -41,7 +41,14 @@ const nodeTest: Parser = (text) => {
   const fail = sumMatches(text, /^(?:#|ℹ)\s+fail\s+(\d+)\s*$/gm);
   if (pass === undefined || fail === undefined) return undefined;
   const skipped = (sumMatches(text, /^(?:#|ℹ)\s+skipped\s+(\d+)\s*$/gm) ?? 0) + (sumMatches(text, /^(?:#|ℹ)\s+todo\s+(\d+)\s*$/gm) ?? 0);
-  const failed = [...names(text, /^\s*✖\s+(.+?)(?:\s+\(\d[\d.]*m?s\))?\s*$/gm), ...names(text, /^\s*not ok \d+ - (.+?)\s*$/gm)];
+  // TAP marks skipped and todo tests with a directive (an unescaped " # SKIP" or " # TODO"). The spec
+  // reporter does not list those as failures, so neither does this; a literal "#" in a name is escaped.
+  const tap = [...text.matchAll(/^\s*not ok \d+ - (.+?)\s*$/gm)]
+    .map((m) => m[1] as string)
+    .filter((name) => !/(?:^|[^\\])#\s*(?:TODO|SKIP)\b/i.test(name))
+    .map((name) => name.replace(/\\([#\\])/g, '$1').trim())
+    .filter((name) => name !== '');
+  const failed = [...names(text, /^\s*✖\s+(.+?)(?:\s+\(\d[\d.]*m?s\))?\s*$/gm), ...tap];
   return counts(
     pass,
     fail,
@@ -238,6 +245,15 @@ export function compareWithBaseline(baseline: CheckRun[], current: CheckRun[]): 
       });
     } else if (!before.passed && !run.passed) {
       const moreFailing = (run.tests?.failed ?? 0) > (before.tests?.failed ?? Number.POSITIVE_INFINITY);
+      // A run that stops reporting what the baseline reported is worse, even though no failing test can be named.
+      const degraded =
+        run.timedOut && !before.timedOut
+          ? 'now times out'
+          : run.unavailable !== undefined && before.unavailable === undefined
+            ? 'can no longer be run'
+            : before.tests !== undefined && run.tests === undefined
+              ? 'no longer reports its test results'
+              : undefined;
       if (newFailures.length > 0 || moreFailing) {
         regressions.push({
           checkId: run.checkId,
@@ -245,6 +261,14 @@ export function compareWithBaseline(baseline: CheckRun[], current: CheckRun[]): 
           kind: 'new-failures',
           detail: `${run.name} was already failing, and now has failures that were not there before.`,
           newFailures,
+        });
+      } else if (degraded) {
+        regressions.push({
+          checkId: run.checkId,
+          name: run.name,
+          kind: 'new-failures',
+          detail: `${run.name} was already failing with readable results, and ${degraded}.`,
+          newFailures: [],
         });
       }
     }
@@ -264,37 +288,67 @@ export function compareWithBaseline(baseline: CheckRun[], current: CheckRun[]): 
 /** Only these characters may appear in a planned verification command. Everything a shell could expand or chain is left out. */
 const SAFE_COMMAND = /^[A-Za-z0-9 _.\/\\:=@,+\-*[\]"~]+$/;
 
-/** Long flags that make a runner or interpreter load or execute something other than the project's own tests. */
-const DENIED_LONG_FLAGS = new Set([
-  '--import',
-  '--require',
-  '--eval',
-  '--print',
-  '--loader',
-  '--experimental-loader',
-  '--config',
-  '--prefix',
-  '--exec',
-  '--inspect',
-  '--inspect-brk',
-  '--env-file',
-  '--rootdir',
-  '--settings',
-  '--logger',
-  '--collect',
-  '--test-adapter-path',
-  '--override-ini',
-  '--confcutdir',
-  '--basetemp',
-  '--manifest-path',
-  '--target-dir',
-  '--globalsetup',
-  '--setupfiles',
-  '--watch',
+/**
+ * The only options a planned verification command may use: ones that select or
+ * report on tests. Everything else (loaders, config files, settings, sources,
+ * tool overrides) is refused, because a deny-list of dangerous options can never
+ * be complete across every runner.
+ */
+const SAFE_OPTIONS = new Set([
+  '--',
+  '-t',
+  '-k',
+  '-g',
+  '-q',
+  '-v',
+  '-x',
+  '--filter',
+  '--grep',
+  '--test-name-pattern',
+  '--testnamepattern',
+  '--testpathpattern',
+  '--run',
+  '-run',
+  '-count',
+  '-short',
+  '-race',
+  '--verbose',
+  '--quiet',
+  '--silent',
+  '--bail',
+  '--nologo',
+  '--no-build',
+  '--no-restore',
+  '--exact',
+  '--nocapture',
+  '--lib',
+  '--tests',
 ]);
 
-/** Short flags with the same effect (-r module, -e code, -p plugin, -c file, -o override), including joined forms such as -r./x.js. */
-const DENIED_SHORT_FLAG = /^-[repco]/;
+/** Options whose next argument is a test name or pattern rather than something to run. */
+const VALUE_OPTIONS = new Set(['-t', '-k', '-g', '--filter', '--grep', '--test-name-pattern', '--testnamepattern', '--testpathpattern', '-run', '-count', '--tests']);
+
+/** Build tools where an extra word is a goal or task to execute, so both options and words are held to their own short lists. */
+const LIFECYCLE_TASKS = new Set(['test', 'verify', 'check', 'build', 'compile', 'clean', 'assemble', 'classes', 'testclasses', 'test-compile', 'integration-test']);
+const RUNNER_RULES: Array<{ match: RegExp; options: Set<string>; tasks?: Set<string> }> = [
+  { match: /^mvn(?: |$)/, options: new Set(['-q', '-dtest']), tasks: LIFECYCLE_TASKS },
+  { match: /^(?:\.\/gradlew|gradlew\.bat|gradle)(?: |$)/, options: new Set(['-q', '--quiet', '--tests']), tasks: LIFECYCLE_TASKS },
+  { match: /^dotnet(?: |$)/, options: new Set(['--', '--filter', '--nologo', '--no-build', '--no-restore', '--verbose', '--quiet']) },
+];
+
+/** `npm run`, `pnpm run` and `yarn run` execute whatever script is named next, so the name itself has to be vetted. */
+const SCRIPT_RUNNER = /^(?:npm|pnpm|yarn) run$/;
+const SAFE_SCRIPT = /^(?:tests?|specs?|unit|e2e|integration|lint|typecheck|type-check|tsc|types|check|build|compile|verify|format|fmt|coverage)(?:[:._-][a-z0-9]+)*$/i;
+
+/** Words that name an action with effects outside the worktree. Never accepted as a script, goal, task or bare argument. */
+const RISKY_WORD = /deploy|publish|release|push|migrat|reset|destroy|upload|rollback/i;
+const TEST_PATH = /(?:^|[\\/._-])(?:tests?|specs?|__tests__|e2e)(?:[\\/._-]|$)/i;
+
+/** True for command prefixes where anything after the prefix selects what gets executed, so no free-form arguments may follow. */
+export function takesNoFreeArguments(prefix: string): boolean {
+  const normalized = prefix.trim().replace(/\s+/g, ' ');
+  return SCRIPT_RUNNER.test(normalized) || RUNNER_RULES.some((rule) => rule.tasks !== undefined && rule.match.test(normalized));
+}
 
 /**
  * Split a command into arguments the way both sh and cmd.exe will, or return
@@ -325,8 +379,8 @@ function outsideProject(value: string): boolean {
  *
  * A plan can be steered by untrusted repository content, so its commands are
  * held to a narrow shape: start with an authorised prefix, use only plain
- * characters (no operators, variable expansion or escapes), avoid flags that
- * redirect what gets executed, and stay inside the project. A command that is
+ * characters (no operators, variable expansion or escapes), use only options
+ * that select tests, and stay inside the project. A command that is
  * exactly one of the authorised entries (a check the developer configured) is
  * trusted as written.
  *
@@ -336,26 +390,74 @@ function outsideProject(value: string): boolean {
 export function commandAllowed(command: string, allowedPrefixes: readonly string[]): { allowed: boolean; reason?: string } {
   const trimmed = command.trim();
   if (trimmed === '') return { allowed: false, reason: 'the command is empty' };
-  const normalized = trimmed.replace(/\s+/g, ' ');
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: line breaks and control characters are exactly what is refused here.
+  if (/[\u0000-\u001f\u007f]/.test(trimmed)) return { allowed: false, reason: 'it contains a line break or control character' };
+  const normalized = trimmed.replace(/ +/g, ' ');
   const prefixes = allowedPrefixes.map((p) => p.trim().replace(/\s+/g, ' ')).filter((p) => p !== '');
-  if (prefixes.includes(normalized)) return { allowed: true };
+  if (prefixes.includes(normalized) && !SCRIPT_RUNNER.test(normalized)) return { allowed: true };
   if (!SAFE_COMMAND.test(trimmed)) {
     return { allowed: false, reason: "it contains characters a shell could expand or chain (such as ; & | < > $ % ^ ` ' or parentheses)" };
   }
-  const prefix = prefixes.find((p) => normalized.startsWith(`${p} `));
+  // The longest match decides, so "npm run lint" is read as that check and not as "npm run" plus a script name.
+  const prefix = prefixes.filter((p) => normalized.startsWith(`${p} `)).sort((a, b) => b.length - a.length)[0];
   if (!prefix) return { allowed: false, reason: 'it does not start with an authorised command' };
   const tokens = tokenize(normalized.slice(prefix.length + 1));
   if (!tokens) return { allowed: false, reason: 'it uses quotes in a way different shells read differently' };
-  for (const token of tokens) {
-    const eq = token.indexOf('=');
-    const name = (eq === -1 ? token : token.slice(0, eq)).toLowerCase();
-    const values = eq === -1 ? [token] : [token.slice(eq + 1)];
-    if (name.startsWith('--') ? DENIED_LONG_FLAGS.has(name) : name.startsWith('-') && name !== '-' && DENIED_SHORT_FLAG.test(name)) {
-      return { allowed: false, reason: 'it uses a flag that changes what code gets loaded or executed' };
+  const runner = RUNNER_RULES.find((rule) => rule.match.test(prefix));
+  const options = runner?.options ?? SAFE_OPTIONS;
+  let rest = tokens;
+  if (SCRIPT_RUNNER.test(prefix)) {
+    const script = tokens[0] ?? '';
+    const isProjectCheck = prefixes.includes(`${prefix} ${script}`);
+    if (!isProjectCheck && (!SAFE_SCRIPT.test(script) || RISKY_WORD.test(script))) {
+      return { allowed: false, reason: `it runs a package script (${script || 'none named'}) that is neither one of the project's checks nor named like a test, lint, type-check or build script` };
     }
-    if (values.some(outsideProject)) return { allowed: false, reason: 'it refers to a path outside the project' };
+    rest = tokens.slice(1);
+  }
+  let valueExpected = false;
+  for (const token of rest) {
+    if (token.startsWith('@')) return { allowed: false, reason: 'it passes an argument starting with "@", which build tools read as a file of further options' };
+    if (token.startsWith('-')) {
+      const name = token.split(/[=:]/)[0] as string;
+      if (!options.has(name.toLowerCase())) {
+        return { allowed: false, reason: `it uses an option (${name}) that is not on the short list of test-selection options` };
+      }
+    }
+    // Check every part of the argument, so a path cannot hide behind "=", ":", "," or "@".
+    if (outsideProject(token) || token.split(/[=:,@]/).some(outsideProject)) return { allowed: false, reason: 'it refers to a path outside the project' };
+    if (token.startsWith('-')) {
+      const name = (token.split('=')[0] as string).toLowerCase();
+      if (name.includes(':')) return { allowed: false, reason: `it joins a value to an option with ":" (${token}), which some build tools read as a target to run` };
+      valueExpected = VALUE_OPTIONS.has(name) && !token.includes('=');
+      continue;
+    }
+    const isOptionValue = valueExpected;
+    valueExpected = false;
+    if (isOptionValue) continue;
+    if (runner?.tasks && !runner.tasks.has(token.toLowerCase())) {
+      return { allowed: false, reason: `it adds a goal or task (${token}) beyond testing and building` };
+    }
+    if (RISKY_WORD.test(token) && !TEST_PATH.test(token)) {
+      return { allowed: false, reason: `it names something (${token}) that sounds like a deploy, publish, release or data-changing action` };
+    }
   }
   return { allowed: true };
+}
+
+/**
+ * The Bash permission patterns an implementing agent gets for the session's commands. A test runner may
+ * take arguments. A build tool whose arguments are goals or tasks is allowed in its exact form only, and a
+ * bare script runner not at all: the scripts the project uses as checks are already listed by name.
+ */
+export function agentBashPatterns(allowedCommands: readonly string[]): string[] {
+  const patterns: string[] = [];
+  for (const command of allowedCommands) {
+    const normalized = command.trim().replace(/\s+/g, ' ');
+    if (normalized === '' || SCRIPT_RUNNER.test(normalized)) continue;
+    patterns.push(`Bash(${normalized})`);
+    if (!takesNoFreeArguments(normalized)) patterns.push(`Bash(${normalized} *)`);
+  }
+  return patterns;
 }
 
 /** Prefixes that are safe to run because they are the project's own test and build entry points. */

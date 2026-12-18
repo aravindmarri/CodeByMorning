@@ -1,3 +1,4 @@
+import { UserError } from '../util/errors.js';
 import { loadConfig } from './config.js';
 import * as git from './git.js';
 import { type DiffFinding, isBlocking, scanIntegrity } from './integrity.js';
@@ -22,7 +23,7 @@ async function resolveBase(cwd: string, requested?: string): Promise<string> {
     const ok = await git.git(cwd, ['rev-parse', '--verify', '-q', `${ref}^{commit}`], { allowFail: true });
     if (ok.exitCode === 0) return ref;
   }
-  throw new Error(requested ? `"${requested}" is not a commit or branch in this repository.` : 'Could not find a base branch to compare with. Pass one: cbm audit --base <branch>');
+  throw new UserError(requested ? `"${requested}" is not a commit or branch in this repository.` : 'Could not find a base branch to compare with. Pass one: cbm audit --base <branch>');
 }
 
 /**
@@ -31,9 +32,9 @@ async function resolveBase(cwd: string, requested?: string): Promise<string> {
  */
 export async function auditBranch(cwd: string, baseRef?: string): Promise<AuditResult> {
   const root = await git.repoRoot(cwd);
-  if (!root) throw new Error('This directory is not inside a Git repository.');
+  if (!root) throw new UserError('This directory is not inside a Git repository. Run this from your project, or try "cbm demo".');
   const head = await git.headCommit(root);
-  if (!head) throw new Error('This repository has no commits yet.');
+  if (!head) throw new UserError('This repository has no commits yet.');
   const ref = await resolveBase(root, baseRef);
   const base = (await git.git(root, ['merge-base', ref, 'HEAD'])).stdout.trim();
   const files = await git.changedFiles(root, base, head);

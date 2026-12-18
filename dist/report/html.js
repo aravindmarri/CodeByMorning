@@ -1,5 +1,5 @@
 import { formatClock, formatDuration } from '../util/time.js';
-import { STATUS_LABEL, statusTone } from './model.js';
+import { STATUS_LABEL, greetingFor, statusTone } from './model.js';
 export function esc(value) {
     return String(value ?? '')
         .replace(/&/g, '&amp;')
@@ -9,12 +9,13 @@ export function esc(value) {
         .replace(/'/g, '&#39;');
 }
 /** The CodeByMorning mark: a sun rising between code brackets, carrying a checkmark. */
-export const LOGO_SVG = `<svg class="logo" viewBox="0 0 64 64" width="40" height="40" role="img" aria-label="CodeByMorning"><path d="M17 20 6 33l11 13" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M47 20l11 13-11 13" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 44a13 13 0 0 1 26 0z" fill="var(--sun)"/><path d="M26.5 37.5l4 4 7.5-8.5" fill="none" stroke="var(--sun-ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 48h34" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
+export const LOGO_SVG = `<svg class="logo" viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><path d="M17 20 6 33l11 13" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M47 20l11 13-11 13" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 44a13 13 0 0 1 26 0z" fill="var(--sun)"/><path d="M26.5 37.5l4 4 7.5-8.5" fill="none" stroke="var(--sun-ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 48h34" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
 const CSS = `
 :root{--bg:#faf7f1;--surface:#fff;--ink:#17202e;--muted:#566173;--line:#e3ddd0;--sun:#e39a2d;--sun-ink:#17202e;--ok:#17703f;--ok-bg:#e3f3e8;--warn:#8a5a00;--warn-bg:#fbeecf;--bad:#b3261e;--bad-bg:#fbe4e1;--info:#33527a;--info-bg:#e4ecf6;--code:#f2ede3;--add:#e3f3e8;--del:#fbe4e1}
 @media (prefers-color-scheme:dark){:root{--bg:#0e1420;--surface:#161e2d;--ink:#e8ecf2;--muted:#a3afc0;--line:#2a3447;--sun:#f0b04a;--sun-ink:#0e1420;--ok:#6fd49a;--ok-bg:#143524;--warn:#f0c060;--warn-bg:#3a2d10;--bad:#ff9a90;--bad-bg:#431a17;--info:#9dbbe6;--info-bg:#1b2a40;--code:#101826;--add:#143524;--del:#431a17}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
+li,dd,blockquote,td,p,summary{overflow-wrap:anywhere}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 main{max-width:980px;margin:0 auto;padding:24px 20px 64px}
 header.top{display:flex;align-items:center;gap:12px;padding:8px 0 20px;border-bottom:1px solid var(--line)}
@@ -66,19 +67,20 @@ pre.diff{max-height:480px}
 pre.diff .a{background:var(--add);display:block}
 pre.diff .d{background:var(--del);display:block}
 pre.diff .h{color:var(--info);display:block}
-button{font:inherit;font-size:.8125rem;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button{font:inherit;font-size:.8125rem;color:var(--ink);background:var(--surface);border:1px solid var(--muted);border-radius:6px;padding:4px 10px;cursor:pointer}
 button:hover{border-color:var(--muted)}
-:focus-visible{outline:3px solid var(--sun);outline-offset:2px;border-radius:4px}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px;border-radius:4px}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
 footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.8125rem}
 .skip{position:absolute;left:-999px}
 .skip:focus{left:12px;top:12px;background:var(--surface);padding:8px 12px;border-radius:6px;z-index:2}
 @media (max-width:560px){header.top .meta{display:none}dl.kv{grid-template-columns:1fr}h1{font-size:1.4rem}}
-@media print{body{background:#fff}details.req{break-inside:avoid}.toolbar,button{display:none}}
+@media print{body{background:#fff}details.req{break-inside:avoid}.toolbar,button{display:none}pre,pre.diff{max-height:none;overflow:visible;white-space:pre-wrap}}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 `;
 const SCRIPT = `
 document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-copy'));if(!t||!navigator.clipboard)return;navigator.clipboard.writeText(t.textContent||'').then(function(){var o=b.textContent;b.textContent='Copied';setTimeout(function(){b.textContent=o},1500)})})});
+window.addEventListener('beforeprint',function(){document.querySelectorAll('details').forEach(function(d){d.open=true})});
 document.querySelectorAll('[data-toggle]').forEach(function(b){b.addEventListener('click',function(){var open=b.getAttribute('data-toggle')==='open';document.querySelectorAll('details.req').forEach(function(d){d.open=open})})});
 `;
 const badge = (tone, text) => `<span class="badge ${tone}">${esc(text)}</span>`;
@@ -246,7 +248,7 @@ export function renderHtml(model) {
 <a class="skip" href="#h-req">Skip to requirements</a>
 <main>
 <header class="top">${LOGO_SVG}<div><div class="name">CodeByMorning</div><div class="meta" style="text-align:left;margin:0">Morning report</div></div><div class="meta">${esc(model.repoName)}<br>${esc(formatClock(model.finishedAt ?? model.generatedAt))}</div></header>
-<h1>${esc(model.greetingName ? `Good morning, ${model.greetingName}.` : 'Good morning.')}</h1>
+<h1>${esc(model.greetingName ? `${greetingFor(model)}, ${model.greetingName}.` : `${greetingFor(model)}.`)}</h1>
 <div class="verdict">${badge(v.tone, v.label)}<span>${esc(v.sentence)}</span></div>
 ${model.provider.simulated ? '<p class="notice" role="note">Simulated agent: the edits in this session were scripted. The verification, git operations and this report are real.</p>' : ''}
 <ul class="stats" aria-label="Session summary">${stats.join('')}</ul>

@@ -16,11 +16,12 @@ import { renderMarkdown, renderPullRequest } from '../report/markdown.js';
 import { STATUS_LABEL, statusTone } from '../report/model.js';
 import { renderTerminal } from '../report/terminal.js';
 import { writeReports } from '../report/write.js';
+import { UserError } from '../util/errors.js';
 import { packageRoot, packageVersion } from '../util/fs.js';
 import { run } from '../util/proc.js';
 import { Painter, detectStyle, pad } from '../util/term.js';
 import { formatClock, formatDuration, parseDuration, parseUntil } from '../util/time.js';
-import { UsageError, list, parseArgs, str } from './args.js';
+import { UsageError, assertKnownFlags, list, parseArgs, str } from './args.js';
 import { runGuardHook } from './hook.js';
 const p = new Painter(detectStyle());
 const out = (text = '') => process.stdout.write(`${text}\n`);
@@ -109,15 +110,71 @@ async function repoRootOrThrow() {
         throw new UsageError('This directory is not inside a Git repository. Run this from your project, or try "cbm demo".');
     return root;
 }
-function makeProvider(flags, name) {
-    const scriptFile = str(flags, 'script') ?? process.env.CBM_SCRIPT;
-    if (scriptFile) {
-        const file = resolve(scriptFile);
-        return new ScriptedProvider(JSON.parse(readFileSync(file, 'utf8')), dirname(file));
+/** Read and check a simulated-agent script. `needsPlan` is set when the script is the only source of a plan. */
+function loadScript(scriptFile, needsPlan) {
+    const file = resolve(scriptFile);
+    let raw;
+    try {
+        raw = JSON.parse(readFileSync(file, 'utf8'));
     }
+    catch (err) {
+        throw new UsageError(`Could not read the script file ${scriptFile}: ${err.message}`);
+    }
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+        throw new UsageError(`The script file ${scriptFile} must contain a JSON object.`);
+    const script = raw;
+    if (script.steps !== undefined && (typeof script.steps !== 'object' || script.steps === null || Array.isArray(script.steps))) {
+        throw new UsageError(`In the script file ${scriptFile}, "steps" must be an object keyed by requirement id.`);
+    }
+    const hasPlan = script.plan !== undefined || script.planFail !== undefined;
+    if (!hasPlan && script.steps === undefined)
+        throw new UsageError(`The script file ${scriptFile} has neither a "plan" nor "steps", so there is nothing to run.`);
+    if (needsPlan && !hasPlan)
+        throw new UsageError(`The script file ${scriptFile} has no "plan". Add one, or pass --plan <file> or --focus.`);
+    return new ScriptedProvider({ ...script, steps: script.steps ?? {} }, dirname(file));
+}
+function makeProvider(flags, name, needsPlan = false) {
+    const scriptFile = str(flags, 'script') ?? process.env.CBM_SCRIPT;
+    if (scriptFile)
+        return loadScript(scriptFile, needsPlan);
     if (name === 'claude-code')
         return new ClaudeCodeProvider();
+    if (name === 'scripted')
+        throw new UsageError('This session used a simulated agent (the demo or a script), so it cannot be continued with a real assistant. Try it on your own project: cbm start "what you want done"');
     throw new UsageError(`Unknown provider "${name}". This release supports: claude-code.`);
+}
+function count(n, word) {
+    return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+/** True when the session had a branch and it no longer exists (discarded, or deleted by hand). */
+async function branchGone(root, session) {
+    return session.workspace !== undefined && !(await git.branchExists(root, session.workspace.branch));
+}
+async function requireBranch(root, session) {
+    if (await branchGone(root, session)) {
+        throw new UsageError(`Branch ${session.workspace?.branch} was discarded, so session ${session.id} cannot be continued. Start a new one with: cbm start "what you want done"`);
+    }
+}
+/** One word for where a session stands, used by both status and history, with a tone that reflects the ledger. */
+function sessionState(session, running) {
+    if (running)
+        return { word: 'running', tone: 'info' };
+    if (session.status === 'running')
+        return { word: 'interrupted', tone: 'warn' };
+    if (session.status === 'planned')
+        return { word: 'planned', tone: 'info' };
+    if (session.status !== 'completed')
+        return { word: session.status, tone: 'warn' };
+    const ledger = summarize(session.requirements);
+    if (ledger.total > 0 && ledger.verified === ledger.total)
+        return { word: 'finished', tone: 'ok' };
+    return { word: 'finished', tone: ledger.total > 0 && ledger.verified + ledger.partiallyVerified === 0 ? 'bad' : 'warn' };
+}
+function toneMark(tone) {
+    return tone === 'ok' ? p.ok(p.sym.ok) : tone === 'bad' ? p.bad(p.sym.bad) : tone === 'warn' ? p.warn(p.sym.warn) : p.info(p.sym.dot);
+}
+function tonePaint(tone, text) {
+    return tone === 'ok' ? p.ok(text) : tone === 'bad' ? p.bad(text) : tone === 'warn' ? p.warn(text) : p.info(text);
 }
 async function greetingName(root) {
     const name = (await git.git(root, ['config', 'user.name'], { allowFail: true })).stdout.trim();
@@ -296,12 +353,14 @@ async function prepareSession(args, mode) {
         request = applyTemplate(template, request, root);
     if (!request)
         throw new UsageError(`Say what you want done, for example: cbm ${mode === 'plan' ? 'plan' : 'start'} "Fix the failing checkout tests"`);
-    const provider = makeProvider(args.flags, str(args.flags, 'provider') ?? config.provider.name);
+    const until = str(args.flags, 'until');
+    const deadline = until ? parseUntil(until) : undefined;
+    const planFile = str(args.flags, 'plan');
+    const provider = makeProvider(args.flags, str(args.flags, 'provider') ?? config.provider.name, !planFile && !args.flags.focus);
     const health = await provider.health();
     if (!health.available)
         throw new UsageError(`${health.detail}\nRun "cbm doctor" for a full readiness check.`);
     let plan;
-    const planFile = str(args.flags, 'plan');
     if (planFile) {
         try {
             plan = JSON.parse(readFileSync(resolve(planFile), 'utf8'));
@@ -318,14 +377,13 @@ async function prepareSession(args, mode) {
             ],
         };
     }
-    const until = str(args.flags, 'until');
     const session = createSession({
         request,
         mode: args.flags.focus ? 'focus' : mode,
         repo: await snapshotRepo(root),
         config,
         provider: { name: provider.name, simulated: provider.simulated, ...(config.provider.model ? { model: config.provider.model } : {}) },
-        ...(until ? { deadline: parseUntil(until) } : {}),
+        ...(deadline ? { deadline } : {}),
     });
     const store = new SessionStore(root, session.id);
     store.save(session);
@@ -361,13 +419,13 @@ async function cmdStart(args) {
             return runDetached(store, args.flags);
         return runForeground(store, makeProvider(args.flags, session.provider.name));
     }
+    if (args.flags.detach && (args.flags.focus || str(args.flags, 'plan'))) {
+        throw new UsageError('--detach cannot be combined with --plan or --focus. Run "cbm plan" first, then "cbm start --session <id> --detach".');
+    }
     const { store, provider, plan } = await prepareSession(args, 'overnight');
     announce(store.load().session);
-    if (args.flags.detach) {
-        if (plan !== undefined)
-            throw new UsageError('--detach cannot be combined with --plan or --focus. Run "cbm plan" first, then "cbm start --session <id> --detach".');
+    if (args.flags.detach)
         return runDetached(store, args.flags);
-    }
     return runForeground(store, provider, plan !== undefined ? { plan } : {});
 }
 async function cmdPlan(args) {
@@ -387,30 +445,51 @@ async function cmdResume(args) {
     const { session } = store.load();
     if (store.isRunning())
         throw new UsageError(`Session ${store.id} is already running. Watch it with "cbm status".`);
-    if (session.status === 'completed') {
-        out(`\n  Session ${store.id} already finished. To retry one requirement: cbm fix <R#> "what to do differently"\n`);
-        return 0;
-    }
+    await requireBranch(root, session);
     const until = str(args.flags, 'until');
     const extra = str(args.flags, 'for');
-    if (until)
-        session.deadline = parseUntil(until).toISOString();
+    const deadline = until ? parseUntil(until) : undefined;
+    const extraMs = extra ? parseDuration(extra) : undefined;
+    let reopened = [];
+    if (session.status === 'completed') {
+        const unfinished = session.requirements.filter((r) => r.status !== 'verified' && r.status !== 'partially_verified' && r.status !== 'failed');
+        if (unfinished.length === 0) {
+            const failed = session.requirements.some((r) => r.status === 'failed');
+            out(`\n  Session ${store.id} already finished${failed ? '' : ' and has nothing left to do'}. To retry one requirement: cbm fix <R#> "what to do differently"\n`);
+            return 0;
+        }
+        for (const req of unfinished) {
+            if (req.status === 'blocked' || req.status === 'deferred') {
+                req.attempts = 0;
+                delete req.blocker;
+                setStatus(req, 'pending', 'Reopened by "cbm resume".');
+            }
+        }
+        reopened = unfinished.map((r) => r.id);
+        session.status = 'paused';
+        delete session.finishedAt;
+    }
+    if (deadline)
+        session.deadline = deadline.toISOString();
     else if (session.deadline && Date.parse(session.deadline) <= Date.now())
         delete session.deadline;
     const used = activeMs(session);
-    if (extra) {
-        session.config.limits.maxDurationMinutes = Math.ceil((used + parseDuration(extra)) / 60_000) + session.config.limits.reserveMinutes;
+    if (extraMs !== undefined) {
+        session.config.limits.maxDurationMinutes = Math.ceil((used + extraMs) / 60_000) + session.config.limits.reserveMinutes;
     }
     else if (session.config.limits.maxDurationMinutes * 60_000 - used <= (session.config.limits.reserveMinutes + 1) * 60_000) {
         throw new UsageError(`This session has used its time budget (${formatDuration(used)}). Give it more, for example: cbm resume --for 2h`);
     }
     if (session.mode === 'plan')
         session.mode = 'overnight';
+    const provider = makeProvider(args.flags, session.provider.name);
     store.save(session);
+    if (reopened.length > 0)
+        store.event('reopened', `Reopened by "cbm resume": ${reopened.join(', ')}.`);
     announce(session);
     if (args.flags.detach)
         return runDetached(store, args.flags);
-    return runForeground(store, makeProvider(args.flags, session.provider.name));
+    return runForeground(store, provider);
 }
 async function cmdStatus(args) {
     const root = await repoRootOrThrow();
@@ -418,10 +497,14 @@ async function cmdStatus(args) {
     const { session } = store.load();
     const running = store.isRunning();
     const ledger = summarize(session.requirements);
+    const gone = await branchGone(root, session);
+    const state = sessionState(session, running);
     if (args.flags.json) {
         out(JSON.stringify({
             id: session.id,
             status: session.status,
+            state: state.word,
+            branchDeleted: gone,
             running,
             pauseReason: session.pauseReason,
             ledger,
@@ -432,16 +515,11 @@ async function cmdStatus(args) {
         return 0;
     }
     banner('status');
-    const state = running
-        ? p.info('running')
-        : session.status === 'completed'
-            ? p.ok('finished')
-            : session.status === 'running'
-                ? p.warn('interrupted (not running; use "cbm resume")')
-                : p.warn(session.status);
-    out(`  ${p.dim('Session')}   ${session.id}  ${state}`);
-    if (session.workspace)
-        out(`  ${p.dim('Branch')}    ${session.workspace.branch}`);
+    out(`  ${p.dim('Session')}   ${session.id}  ${tonePaint(state.tone, state.word === 'interrupted' ? 'interrupted (not running; use "cbm resume")' : state.word)}`);
+    if (session.workspace) {
+        const note = gone ? 'deleted by "cbm discard"' : existsSync(session.workspace.path) ? '' : 'worktree removed; the branch is kept';
+        out(`  ${p.dim('Branch')}    ${session.workspace.branch}${note ? `  ${p.warn(`(${note})`)}` : ''}`);
+    }
     out(`  ${p.dim('Worked')}    ${formatDuration(activeMs(session))}${session.deadline ? `   ${p.dim('until')} ${formatClock(session.deadline)}` : ''}`);
     out(`  ${p.dim('Ledger')}    ${ledger.verified}/${ledger.total} verified${ledger.partiallyVerified ? `, ${ledger.partiallyVerified} partial` : ''}${ledger.blocked ? `, ${ledger.blocked} blocked` : ''}${ledger.failed ? `, ${ledger.failed} failed` : ''}${ledger.pending ? `, ${ledger.pending} to do` : ''}`);
     if (session.pauseDetail && !running)
@@ -525,7 +603,8 @@ async function cmdReview(args) {
             const mark = tone === 'ok' ? p.ok(p.sym.ok) : tone === 'bad' ? p.bad(p.sym.bad) : tone === 'warn' ? p.warn(p.sym.warn) : p.dim(p.sym.pending);
             const passed = r.evidence.filter((e) => e.passed).length;
             out(`  ${mark} ${pad(r.id, 4)}${r.title}`);
-            out(`       ${p.dim(`${STATUS_LABEL[r.status]}. ${r.attempts} attempt${r.attempts === 1 ? '' : 's'}, ${passed}/${r.evidence.length} evidence items passing, ${r.changedFiles.length} files.`)}`);
+            const evidence = r.evidence.length === 0 ? 'no evidence recorded' : `${passed}/${r.evidence.length} evidence items passing`;
+            out(`       ${p.dim(`${STATUS_LABEL[r.status]}. ${count(r.attempts, 'attempt')}, ${evidence}, ${count(r.changedFiles.length, 'file')}.`)}`);
         }
         const open = session.findings.filter((f) => f.resolution === 'open' && f.severity !== 'info');
         if (open.length > 0) {
@@ -537,8 +616,13 @@ async function cmdReview(args) {
         out('');
         out(`  ${p.dim('One requirement')}   cbm review R1 --diff`);
         out(`  ${p.dim('Retry with a hint')} cbm fix R1 "what to do differently"`);
-        out(`  ${p.dim('Whole change')}      git diff ${session.repo.baseBranch}...${session.workspace?.branch ?? ''}`);
-        out(`  ${p.dim('When satisfied')}    cbm pr     ${p.dim('or')}  cbm discard --yes`);
+        if (await branchGone(root, session)) {
+            out(`  ${p.warn(p.sym.warn)} Branch ${session.workspace?.branch} was discarded. The report and evidence are kept.`);
+        }
+        else if (session.workspace) {
+            out(`  ${p.dim('Whole change')}      git diff ${session.repo.baseBranch}...${session.workspace.branch}`);
+            out(`  ${p.dim('When satisfied')}    cbm pr     ${p.dim('or')}  cbm discard --yes`);
+        }
         out('');
         return 0;
     }
@@ -595,6 +679,10 @@ async function cmdFix(args) {
     const req = session.requirements.find((r) => r.id.toLowerCase() === reqArg.toLowerCase());
     if (!req)
         throw new UsageError(`No requirement ${reqArg} in session ${session.id}.`);
+    await requireBranch(root, session);
+    const extra = str(args.flags, 'for');
+    const extraMs = extra ? parseDuration(extra) : 60 * 60_000;
+    const provider = makeProvider(args.flags, session.provider.name);
     req.acceptance.push(`Developer guidance: ${hint}`);
     req.attempts = 0;
     delete req.blocker;
@@ -606,25 +694,29 @@ async function cmdFix(args) {
     session.status = 'paused';
     delete session.finishedAt;
     const used = activeMs(session);
-    const extra = str(args.flags, 'for');
-    session.config.limits.maxDurationMinutes = Math.ceil((used + (extra ? parseDuration(extra) : 60 * 60_000)) / 60_000) + session.config.limits.reserveMinutes;
+    session.config.limits.maxDurationMinutes = Math.ceil((used + extraMs) / 60_000) + session.config.limits.reserveMinutes;
     if (session.deadline && Date.parse(session.deadline) <= Date.now())
         delete session.deadline;
     store.save(session);
     store.event('fix', `${req.id} reopened with guidance: ${hint}`, { requirementId: req.id });
     announce(session);
-    return runForeground(store, makeProvider(args.flags, session.provider.name));
+    return runForeground(store, provider);
 }
 async function cmdPr(args) {
     const root = await repoRootOrThrow();
     const store = openSession(root, args.positional[0]);
     const { session } = store.load();
+    if (await branchGone(root, session)) {
+        throw new UsageError(`Branch ${session.workspace?.branch} was discarded, so there is nothing to open a pull request from. The report is still available: cbm report`);
+    }
     const report = await writeReports(store, session);
     if (!args.flags.create) {
         out(renderPullRequest(report.model));
         process.stderr.write(`\nSaved to ${report.pullRequest}\nTo push the branch and open a draft pull request: cbm pr --create\n`);
         return 0;
     }
+    if (session.provider.simulated)
+        throw new UsageError('This session used a simulated agent. Its branch is a demonstration and is not pushed or opened as a pull request.');
     if (!session.workspace || report.model.commits.length === 0)
         throw new UsageError('This session has no commits to open a pull request from.');
     if (store.isRunning())
@@ -652,8 +744,18 @@ async function cmdKeepOrDiscard(args, discard) {
         return 0;
     }
     const { path, branch } = session.workspace;
+    const hasBranch = await git.branchExists(root, branch);
+    if (!hasBranch) {
+        out(`\n  Session ${store.id} was already discarded: branch ${branch} and its worktree are gone. The report and evidence stay in ${store.dir}.\n`);
+        return 0;
+    }
+    if (!discard && !existsSync(path)) {
+        out(`\n  The worktree was already removed. The work is on branch ${branch}:`);
+        out(`    git switch ${branch}\n`);
+        return 0;
+    }
     if (discard && !args.flags.yes) {
-        out(`\n  This removes the worktree and deletes branch ${branch} (${session.requirements.reduce((n, r) => n + r.commits.length, 0)} commits).`);
+        out(`\n  This removes the worktree and deletes branch ${branch} (${count(session.requirements.reduce((n, r) => n + r.commits.length, 0), 'commit')}).`);
         out(`  The report and evidence stay in ${store.dir}.`);
         out(`  To go ahead: cbm discard ${store.id} --yes\n`);
         return 1;
@@ -676,17 +778,23 @@ async function cmdHistory(args) {
     const rows = [];
     for (const id of listSessionIds(root)) {
         try {
-            const { session } = new SessionStore(root, id).load();
+            const store = new SessionStore(root, id);
+            const { session } = store.load();
             const ledger = summarize(session.requirements);
+            const state = sessionState(session, store.isRunning());
+            const request = session.request.replace(/\s+/g, ' ').trim();
             rows.push({
                 id,
                 started: session.createdAt,
                 status: session.status,
+                state: state.word,
+                tone: state.tone,
+                discarded: await branchGone(root, session),
                 verified: ledger.verified,
                 total: ledger.total,
                 activeMs: activeMs(session),
                 branch: session.workspace?.branch,
-                request: session.request.replace(/\s+/g, ' ').slice(0, 80),
+                request: request.length > 80 ? `${request.slice(0, 77).trimEnd()}...` : request,
             });
         }
         catch {
@@ -705,8 +813,7 @@ async function cmdHistory(args) {
             out(`  ${p.bad(p.sym.bad)} ${row.id}  ${p.dim('state file unreadable')}`);
             continue;
         }
-        const done = row.status === 'completed';
-        out(`  ${done ? p.ok(p.sym.ok) : p.warn(p.sym.warn)} ${row.id}  ${pad(String(row.status), 10)}${pad(`${row.verified}/${row.total} verified`, 16)}${p.dim(formatDuration(row.activeMs))}`);
+        out(`  ${toneMark(row.tone)} ${row.id}  ${pad(String(row.state), 12)}${pad(`${row.verified}/${row.total} verified`, 16)}${p.dim(formatDuration(row.activeMs))}${row.discarded ? `  ${p.dim('(discarded)')}` : ''}`);
         out(`      ${p.dim(String(row.request))}`);
     }
     out('');
@@ -748,12 +855,16 @@ async function cmdAudit(args) {
     }
     banner('audit');
     out(`  ${p.dim('Branch')}  ${result.branch} compared with ${result.baseRef} (${result.base.slice(0, 8)})`);
-    out(`  ${p.dim('Change')}  ${result.files.length} files, +${result.files.reduce((n, f) => n + f.added, 0)} / -${result.files.reduce((n, f) => n + f.deleted, 0)}`);
+    out(`  ${p.dim('Change')}  ${count(result.files.length, 'file')}, +${result.files.reduce((n, f) => n + f.added, 0)} / -${result.files.reduce((n, f) => n + f.deleted, 0)}`);
     if (result.uncommitted > 0)
         out(`  ${p.warn(p.sym.warn)} ${result.uncommitted} uncommitted file${result.uncommitted === 1 ? ' is' : 's are'} not included; only commits are audited.`);
     out('');
     const shown = result.findings.filter((f) => f.severity !== 'info');
-    if (shown.length === 0) {
+    if (result.base === result.head) {
+        out(`  ${p.warn(p.sym.warn)} ${result.branch} has no commits beyond ${result.baseRef}, so there is nothing to audit.`);
+        out(`  ${p.dim('Switch to the branch you want checked, or pass another base: cbm audit --base <branch>')}`);
+    }
+    else if (shown.length === 0) {
         out(`  ${p.ok(p.sym.ok)} No weakened checks, protected-path changes or new dependencies found.`);
         out(`  ${p.dim('This is a diff-based audit. It does not prove the change is correct.')}`);
     }
@@ -794,6 +905,7 @@ export async function main(argv) {
     let code = 0;
     try {
         const args = parseArgs(argv);
+        assertKnownFlags(args);
         if (args.flags.version || args.command === 'version') {
             out(packageVersion());
         }
@@ -857,7 +969,7 @@ export async function main(argv) {
                     code = await cmdTemplates();
                     break;
                 case 'hook':
-                    code = args.positional[0] === 'guard' ? await runGuardHook(args.positional[1]) : 1;
+                    code = args.positional[0] === 'guard' ? await runGuardHook(args.positional[1]) : 2;
                     break;
                 default:
                     throw new UsageError(`Unknown command "${args.command}". Run "cbm help" to see what is available.`);
@@ -865,7 +977,7 @@ export async function main(argv) {
         }
     }
     catch (err) {
-        if (err instanceof UsageError || err instanceof SessionError || err instanceof ConfigError || err instanceof PlanError) {
+        if (err instanceof UserError || err instanceof SessionError || err instanceof ConfigError || err instanceof PlanError) {
             process.stderr.write(`\n  ${p.bad(p.sym.bad)} ${err.message}\n\n`);
             code = 1;
         }

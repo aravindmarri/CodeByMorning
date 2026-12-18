@@ -1,6 +1,7 @@
+import { UserError } from '../util/errors.js';
 const VALUE_FLAGS = new Set(['until', 'for', 'plan', 'session', 'template', 'allow', 'protect', 'max-attempts', 'model', 'format', 'base', 'dir', 'script', 'provider', 'name', 'check']);
 const REPEATABLE = new Set(['allow', 'protect', 'check']);
-export class UsageError extends Error {
+export class UsageError extends UserError {
 }
 export function parseArgs(argv) {
     const positional = [];
@@ -41,6 +42,41 @@ export function parseArgs(argv) {
     }
     const command = positional.shift() ?? '';
     return { command, positional, flags };
+}
+/** Flags each command accepts, beyond --help and --version. A command that is not listed is not checked. */
+const COMMAND_FLAGS = {
+    demo: ['dir', 'fast', 'open'],
+    doctor: ['json'],
+    plan: ['template', 'plan', 'focus', 'check', 'allow', 'protect', 'max-attempts', 'no-review', 'model', 'for', 'until', 'provider', 'script'],
+    start: ['template', 'plan', 'focus', 'check', 'allow', 'protect', 'max-attempts', 'no-review', 'model', 'for', 'until', 'provider', 'script', 'session', 'detach'],
+    run: ['script'],
+    resume: ['until', 'for', 'detach', 'script'],
+    status: ['json'],
+    stop: [],
+    report: ['format', 'json', 'open'],
+    review: ['diff'],
+    fix: ['session', 'for', 'script'],
+    pr: ['create'],
+    keep: [],
+    discard: ['yes'],
+    history: ['json'],
+    config: [],
+    audit: ['base', 'json'],
+    templates: [],
+    help: [],
+    version: [],
+    '': [],
+};
+/** Reject a flag the command does not know, so a typo is never silently ignored. */
+export function assertKnownFlags(args) {
+    const allowed = COMMAND_FLAGS[args.command];
+    if (!allowed)
+        return;
+    for (const name of Object.keys(args.flags)) {
+        if (name === 'help' || name === 'version' || allowed.includes(name))
+            continue;
+        throw new UsageError(`Unknown option "--${name}".`);
+    }
 }
 export function str(flags, name) {
     const value = flags[name];

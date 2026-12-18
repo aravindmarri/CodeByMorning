@@ -32,7 +32,7 @@ dist            compiled output, committed so installs need no build step
 
 1. Open an issue first for anything larger than a fix, so the direction is agreed before you write it.
 2. Add or update a test. A new integrity rule needs a diff that triggers it and a similar diff that does not. A new failure behaviour needs a scenario in `tests/scenarios-*.test.ts`.
-3. Run `npm run format`, `npm run build` and `npm test`. Commit the updated `dist/`; CI fails if it does not match the sources.
+3. Run `npm run format` and `npm test`. `npm test` runs `npm run build` first. Commit the updated `dist/`; CI fails if it does not match the sources.
 4. Update the docs when behaviour changes, and [docs/compatibility.md](docs/compatibility.md) when support changes. Do not mark something Verified without a test or a recorded run behind it.
 5. Keep the pull request to one subject.
 

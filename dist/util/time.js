@@ -1,3 +1,4 @@
+import { UserError } from './errors.js';
 /** Parse "90m", "6h", "1h30m", "45s" or a bare number of minutes. Returns milliseconds. */
 export function parseDuration(text) {
     const trimmed = text.trim().toLowerCase();
@@ -13,7 +14,7 @@ export function parseDuration(text) {
         consumed += match[0];
     }
     if (total <= 0 || consumed.replace(/\s/g, '') !== trimmed.replace(/\s/g, '')) {
-        throw new Error(`Cannot read "${text}" as a duration. Use forms like 90m, 6h or 1h30m.`);
+        throw new UserError(`Cannot read "${text}" as a duration. Use forms like 90m, 6h or 1h30m.`);
     }
     return Math.round(total);
 }
@@ -33,7 +34,7 @@ export function parseUntil(text, now = new Date()) {
         if (meridiem === 'am' && hours === 12)
             hours = 0;
         if (hours > 23 || minutes > 59)
-            throw new Error(`"${text}" is not a valid time of day.`);
+            throw new UserError(`"${text}" is not a valid time of day.`);
         const target = new Date(now);
         target.setHours(hours, minutes, 0, 0);
         if (target.getTime() <= now.getTime())
@@ -42,10 +43,10 @@ export function parseUntil(text, now = new Date()) {
     }
     const parsed = new Date(text);
     if (Number.isNaN(parsed.getTime())) {
-        throw new Error(`Cannot read "${text}" as a deadline. Use 07:00, 7am or an ISO timestamp.`);
+        throw new UserError(`Cannot read "${text}" as a deadline. Use 07:00, 7am or an ISO timestamp.`);
     }
     if (parsed.getTime() <= now.getTime())
-        throw new Error(`The deadline "${text}" is already in the past.`);
+        throw new UserError(`The deadline "${text}" is already in the past.`);
     return parsed;
 }
 export function formatDuration(ms) {

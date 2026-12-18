@@ -10,8 +10,23 @@ import { writeReports } from '../report/write.js';
 import { ensureDir, packageRoot } from '../util/fs.js';
 import { run } from '../util/proc.js';
 const DEMO_IDENTITY = { GIT_AUTHOR_NAME: 'Demo Developer', GIT_AUTHOR_EMAIL: 'demo@example.com', GIT_COMMITTER_NAME: 'Demo Developer', GIT_COMMITTER_EMAIL: 'demo@example.com' };
+/**
+ * An environment in which git behaves the same on every machine: no user or system configuration
+ * (so no signing, hooks path or templates), no repository inherited from a parent git process
+ * (GIT_DIR and friends are set while a hook runs), and a fixed identity.
+ */
+export function hermeticGitEnv(base = process.env, identity = DEMO_IDENTITY) {
+    const env = {};
+    for (const [name, value] of Object.entries(base)) {
+        if (value !== undefined && !/^GIT_/i.test(name))
+            env[name] = value;
+    }
+    // Git for Windows cannot open the device path that os.devNull gives (\\.\nul); it accepts NUL.
+    const empty = process.platform === 'win32' ? 'NUL' : '/dev/null';
+    return { ...env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...identity };
+}
 async function gitIn(cwd, args) {
-    const result = await run('git', args, { cwd, env: { ...process.env, ...DEMO_IDENTITY } });
+    const result = await run('git', args, { cwd, env: hermeticGitEnv() });
     if (result.exitCode !== 0)
         throw new Error(`git ${args.join(' ')} failed: ${result.stderr || result.spawnError}`);
 }
@@ -30,7 +45,7 @@ export async function runDemo(options = {}) {
     await gitIn(projectDir, ['init', '-q', '-b', 'main']);
     await gitIn(projectDir, ['config', 'core.autocrlf', 'false']);
     await gitIn(projectDir, ['add', '-A']);
-    await gitIn(projectDir, ['commit', '-q', '-m', 'ledger-lite sample project']);
+    await gitIn(projectDir, ['commit', '-q', '--no-gpg-sign', '--no-verify', '-m', 'ledger-lite sample project']);
     if (!options.fast) {
         for (const steps of Object.values(script.steps))
             for (const step of steps)

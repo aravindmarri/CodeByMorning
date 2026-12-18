@@ -42,6 +42,6 @@ Instead of letting the assistant plan, the user can supply the ledger directly w
 }
 ```
 
-Only `title` is required. `priority` is `must`, `should` or `could`. `files` lists the files the requirement is expected to touch; changes elsewhere are reported as unplanned. A `verification` entry with a `command` is run by the engine; a plain string is recorded as a manual step, and a requirement with only manual steps can never be more than partially verified.
+Only `title` is required. `priority` is `must`, `should` or `could`. `files` lists the files the requirement is expected to touch; changes elsewhere are reported as unplanned. A `verification` entry with a `command` is run by the engine; a plain string is recorded as a manual step. A requirement with any manual step, or with no `verification` command at all, can never be more than partially verified.
 
-Verification commands must start with one of the project's allowed commands (`config get allowedCommands`) and may not chain, redirect or expand anything. A command that does not qualify is downgraded to a manual step and the report says so.
+Verification commands must start with one of the session's allowed commands: the commands of the project's checks (`doctor` shows them), the usual test and build commands for the detected stack, and any entries in the `allowedCommands` setting. `config get allowedCommands` prints only that last part, which is empty by default. They may not chain, redirect or expand anything, and may use only a short list of options that select or report on tests. A command that does not qualify is downgraded to a manual step and the report says so.

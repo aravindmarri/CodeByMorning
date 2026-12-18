@@ -1,6 +1,9 @@
-import { appendFileSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { appendFileSync, existsSync, lstatSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { devNull } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { scrubEnv } from '../util/env.js';
 import { ensureDir, sha256, toPosix } from '../util/fs.js';
+import { matchesAny } from '../util/glob.js';
 import { type RunResult, run } from '../util/proc.js';
 
 export class GitError extends Error {
@@ -19,12 +22,67 @@ const IDENTITY_ENV = {
   GIT_COMMITTER_EMAIL: 'codebymorning@localhost',
 };
 
+/** Thrown when a session worktree's `.git` file no longer points at the repository that created it. */
+export class WorktreeTamperedError extends GitError {}
+
+/**
+ * Settings that would let repository configuration start other programs from an
+ * ordinary git command are switched off for every call the engine makes.
+ */
+const HARDENING = ['-c', 'core.quotepath=false', '-c', 'core.fsmonitor=false', '-c', `core.hooksPath=${devNull}`];
+
+/** Git needs the developer's home and PATH, not their credentials: none of the engine's own git calls talk to a remote. */
+function gitEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+  return { ...scrubEnv(process.env), GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', ...extra };
+}
+
+/**
+ * A linked worktree's `.git` is a one-line file naming its administrative
+ * directory inside the main repository. If that file is rewritten to name a
+ * directory inside the worktree, git would read configuration an agent could
+ * have written. Checked before every command that runs in a worktree.
+ */
+export function assertGitFileIntact(cwd: string): void {
+  const file = join(cwd, '.git');
+  let stat: ReturnType<typeof lstatSync>;
+  try {
+    stat = lstatSync(file);
+  } catch {
+    return;
+  }
+  if (stat.isDirectory()) return;
+  const problem = (why: string) =>
+    new WorktreeTamperedError(`The worktree's .git file at ${file} ${why}. It was changed during the session, so git commands there are refused. Review the worktree by hand.`);
+  if (!stat.isFile()) throw problem('is not a regular file');
+  const target = /^gitdir: (.+?)\r?\n?$/.exec(readFileSync(file, 'utf8'))?.[1];
+  if (!target) throw problem('does not name a git directory');
+  const gitDir = realPath(isAbsolute(target) ? target : resolve(cwd, target));
+  const inside = relative(realPath(cwd), gitDir);
+  if (inside === '' || (!inside.startsWith('..') && !isAbsolute(inside))) throw problem('points inside the worktree itself');
+  if (!existsSync(join(gitDir, 'commondir')) && !existsSync(join(gitDir, 'HEAD'))) throw problem('points at a directory that is not a git directory');
+}
+
+/** Refuse to run a state-changing command anywhere but in a linked worktree with an intact `.git` file. */
+function assertLinkedWorktree(cwd: string): void {
+  assertGitFileIntact(cwd);
+  let isFile = false;
+  try {
+    isFile = lstatSync(join(cwd, '.git')).isFile();
+  } catch {
+    // Missing: handled below.
+  }
+  if (!isFile) {
+    throw new WorktreeTamperedError(`${cwd} is no longer a git worktree (its .git file is missing), so nothing was changed there. Review the worktree by hand.`);
+  }
+}
+
 export async function git(cwd: string, args: string[], options: { allowFail?: boolean; input?: string } = {}): Promise<RunResult> {
-  const result = await run('git', ['-c', 'core.quotepath=false', ...args], {
+  assertGitFileIntact(cwd);
+  const result = await run('git', [...HARDENING, ...args], {
     cwd,
     timeoutMs: 120_000,
     ...(options.input !== undefined ? { input: options.input } : {}),
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' },
+    env: gitEnv(),
   });
   if (result.spawnError) throw new GitError(`git could not be started: ${result.spawnError}`, result);
   if (result.exitCode !== 0 && !options.allowFail) {
@@ -33,20 +91,35 @@ export async function git(cwd: string, args: string[], options: { allowFail?: bo
   return result;
 }
 
+/**
+ * The canonical form of a path, with symlinks resolved the way git reports them (on macOS the
+ * temp directory is a symlink). A path that does not exist yet is resolved through its nearest
+ * existing parent, so the same location always compares equal.
+ */
+export function realPath(path: string): string {
+  const absolute = resolve(path);
+  try {
+    return realpathSync.native(absolute);
+  } catch {
+    const parent = dirname(absolute);
+    return parent === absolute ? absolute : join(realPath(parent), basename(absolute));
+  }
+}
+
 async function out(cwd: string, args: string[]): Promise<string> {
   return (await git(cwd, args)).stdout.trim();
 }
 
 export async function repoRoot(cwd: string): Promise<string | undefined> {
   const result = await git(cwd, ['rev-parse', '--show-toplevel'], { allowFail: true });
-  return result.exitCode === 0 ? resolve(result.stdout.trim()) : undefined;
+  return result.exitCode === 0 ? realPath(result.stdout.trim()) : undefined;
 }
 
 /** The root of the main checkout, even when called from inside a linked worktree. */
 export async function mainRepoRoot(cwd: string): Promise<string | undefined> {
   const result = await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir'], { allowFail: true });
   if (result.exitCode !== 0) return undefined;
-  const common = resolve(result.stdout.trim());
+  const common = realPath(result.stdout.trim());
   return common.endsWith('.git') ? resolve(common, '..') : repoRoot(cwd);
 }
 
@@ -118,13 +191,14 @@ export async function listWorktrees(root: string): Promise<Array<{ path: string;
     const path = /^worktree (.+)$/m.exec(block)?.[1];
     if (!path) continue;
     const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
-    result.push({ path: resolve(path.trim()), ...(branch ? { branch: branch.trim() } : {}) });
+    result.push({ path: realPath(path.trim()), ...(branch ? { branch: branch.trim() } : {}) });
   }
   return result;
 }
 
 /** Stage everything in a worktree so diffs include new files. Only ever used on CBM's own worktree. */
 export async function stageAll(cwd: string): Promise<void> {
+  assertLinkedWorktree(cwd);
   await git(cwd, ['add', '-A']);
 }
 
@@ -134,17 +208,44 @@ export interface ChangedFile {
   added: number;
   deleted: number;
   oldPath?: string;
+  /** Git treats the content as binary, so there are no lines to scan. */
+  binary?: boolean;
+  /** A .gitattributes rule switches the diff off for this file. It is diffed as text regardless. */
+  diffSuppressed?: boolean;
 }
 
 /** Files that differ between `base` and the staged state (or between two commits when `head` is given). */
 export async function changedFiles(cwd: string, base: string, head?: string): Promise<ChangedFile[]> {
   const range = head ? [base, head] : ['--cached', base];
   const names = (await git(cwd, ['diff', '--name-status', '-z', '-M', ...range])).stdout.split('\0').filter(Boolean);
-  const stats = new Map<string, { added: number; deleted: number }>();
-  const numstat = (await git(cwd, ['diff', '--numstat', '-z', '--no-renames', ...range])).stdout.split('\0').filter(Boolean);
-  for (const line of numstat) {
+  const stats = new Map<string, { added: number; deleted: number; binary?: boolean; diffSuppressed?: boolean }>();
+  // Renames are detected the same way in both listings, so a moved file counts only the lines that changed in it.
+  const numstat = (await git(cwd, ['diff', '--numstat', '-z', '-M', ...range])).stdout.split('\0');
+  for (let i = 0; i < numstat.length; i++) {
+    const line = numstat[i];
+    if (!line) continue;
     const [a, d, ...rest] = line.split('\t');
-    stats.set(rest.join('\t'), { added: a === '-' ? 0 : Number(a), deleted: d === '-' ? 0 : Number(d) });
+    let path = rest.join('\t');
+    if (path === '') {
+      // A rename record has an empty path field, followed by the old and then the new path.
+      i += 2;
+      path = numstat[i] ?? '';
+    }
+    stats.set(path, { added: a === '-' ? 0 : Number(a), deleted: d === '-' ? 0 : Number(d), ...(a === '-' ? { binary: true } : {}) });
+  }
+  // "Binary" can be the file's content or a .gitattributes rule. A rule must not hide a change from the scans,
+  // so such files are counted and later diffed as the text they are.
+  const binaryPaths = [...stats].filter(([, s]) => s.binary).map(([path]) => path);
+  if (binaryPaths.length > 0) {
+    const attrs = (await git(cwd, ['check-attr', '-z', 'diff', '--', ...binaryPaths], { allowFail: true })).stdout.split('\0');
+    for (let i = 0; i + 2 < attrs.length; i += 3) {
+      const entry = stats.get(attrs[i] as string);
+      if (!entry || attrs[i + 2] !== 'unset') continue;
+      const patch = (await git(cwd, ['diff', '--text', '--no-textconv', '--no-renames', '-U0', ...range, '--', attrs[i] as string], { allowFail: true })).stdout.split('\n');
+      const body = patch.slice(patch.findIndex((line) => line.startsWith('@@')));
+      const count = (sign: string) => (body[0]?.startsWith('@@') ? body.filter((line) => line.startsWith(sign)).length : 0);
+      stats.set(attrs[i] as string, { added: count('+'), deleted: count('-'), diffSuppressed: true });
+    }
   }
   const files: ChangedFile[] = [];
   for (let i = 0; i < names.length; i++) {
@@ -165,15 +266,31 @@ export async function changedFiles(cwd: string, base: string, head?: string): Pr
 
 export async function diffText(cwd: string, base: string, head?: string, paths: string[] = []): Promise<string> {
   const range = head ? [base, head] : ['--cached', base];
-  const args = ['diff', '--no-color', '--no-ext-diff', '-U0', '--no-renames', ...range];
+  const args = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '-U0', '--no-renames', ...range];
   if (paths.length > 0) args.push('--', ...paths);
   return (await git(cwd, args)).stdout;
 }
 
 export async function fullDiff(cwd: string, base: string, head: string, paths: string[] = []): Promise<string> {
-  const args = ['diff', '--no-color', '--no-ext-diff', base, head];
+  const args = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', base, head];
   if (paths.length > 0) args.push('--', ...paths);
-  return (await git(cwd, args)).stdout;
+  return withoutBinaryContent((await git(cwd, args)).stdout);
+}
+
+/**
+ * Diffs are always produced as text so that no attribute can hide a change. For a
+ * file that really is binary that would be pages of noise, so its body is replaced by one line.
+ */
+function withoutBinaryContent(diff: string): string {
+  if (!diff.includes('\0')) return diff;
+  return diff
+    .split(/^(?=diff --git )/m)
+    .map((section) => {
+      if (!section.includes('\0')) return section;
+      const body = section.search(/^@@ /m);
+      return `${body === -1 ? section.slice(0, section.indexOf('\0')) : section.slice(0, body)}Binary content changed (not shown).\n`;
+    })
+    .join('');
 }
 
 export async function showFile(cwd: string, ref: string, path: string): Promise<string | undefined> {
@@ -185,10 +302,11 @@ export async function showFile(cwd: string, ref: string, path: string): Promise<
 export async function commitStaged(cwd: string, message: string): Promise<string | undefined> {
   const staged = await git(cwd, ['diff', '--cached', '--quiet'], { allowFail: true });
   if (staged.exitCode === 0) return undefined;
-  const result = await run('git', ['commit', '--no-verify', '--no-gpg-sign', '-q', '-F', '-'], {
+  assertLinkedWorktree(cwd);
+  const result = await run('git', [...HARDENING, 'commit', '--no-verify', '--no-gpg-sign', '-q', '-F', '-'], {
     cwd,
     input: message,
-    env: { ...process.env, ...((await hasIdentity(cwd)) ? {} : IDENTITY_ENV) },
+    env: gitEnv((await hasIdentity(cwd)) ? {} : IDENTITY_ENV),
   });
   if (result.exitCode !== 0) throw new GitError(`git commit failed: ${result.stderr.trim()}`, result);
   return headCommit(cwd);
@@ -202,12 +320,14 @@ async function hasIdentity(cwd: string): Promise<boolean> {
 
 /** Throw away everything not committed in a CBM worktree, returning it to `commit`. */
 export async function resetHard(cwd: string, commit: string): Promise<void> {
+  assertLinkedWorktree(cwd);
   await git(cwd, ['reset', '-q', '--hard', commit]);
   await git(cwd, ['clean', '-fdq']);
 }
 
 /** Restore specific paths to their state at `commit` (deleting them if they did not exist there). */
 export async function restorePaths(cwd: string, commit: string, paths: string[]): Promise<void> {
+  assertLinkedWorktree(cwd);
   for (const path of paths) {
     const existed = (await git(cwd, ['cat-file', '-e', `${commit}:${path}`], { allowFail: true })).exitCode === 0;
     if (existed) {
@@ -217,6 +337,75 @@ export async function restorePaths(cwd: string, commit: string, paths: string[])
       rmSync(join(cwd, path), { force: true });
     }
   }
+}
+
+/**
+ * Directories that tools fill with generated output. Git ignores them, they come and go with every
+ * build, and nothing in them is committed, so a new entry there is expected rather than suspicious.
+ */
+const GENERATED = [
+  '**/node_modules/**',
+  '**/dist/**',
+  '**/build/**',
+  '**/out/**',
+  '**/.build/**',
+  '**/target/**',
+  '**/bin/**',
+  '**/obj/**',
+  '**/coverage/**',
+  '**/__pycache__/**',
+  '**/.pytest_cache/**',
+  '**/.mypy_cache/**',
+  '**/.ruff_cache/**',
+  '**/.tox/**',
+  '**/.venv/**',
+  '**/venv/**',
+  '**/*.egg-info/**',
+  '**/.next/**',
+  '**/.nuxt/**',
+  '**/.turbo/**',
+  '**/.cache/**',
+  '**/.gradle/**',
+  '**/TestResults/**',
+  '**/.vs/**',
+  '*.tsbuildinfo',
+  '*.pyc',
+  '*.log',
+  '.coverage',
+  '.DS_Store',
+  'Thumbs.db',
+];
+
+/**
+ * Files and directories in a worktree that git ignores. A fully ignored directory is listed once,
+ * with a trailing slash, so this stays cheap however large the directory is.
+ */
+export async function ignoredEntries(cwd: string): Promise<string[]> {
+  const raw = (await git(cwd, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])).stdout;
+  return raw.split('\0').filter(Boolean).map(toPosix);
+}
+
+/**
+ * Remove ignored files that appeared since `before` was recorded and are not ordinary generated
+ * output. Ignored files never show up in a diff, so nothing else would notice them: an `.env` that
+ * changes how tests behave, for instance. Returns what was removed.
+ */
+export async function removeNewIgnored(cwd: string, before: readonly string[], protectedPaths: readonly string[]): Promise<Array<{ path: string; protectedBy?: string }>> {
+  assertLinkedWorktree(cwd);
+  const known = new Set(before);
+  const removed: Array<{ path: string; protectedBy?: string }> = [];
+  for (const entry of await ignoredEntries(cwd)) {
+    if (known.has(entry)) continue;
+    const probe = entry.endsWith('/') ? `${entry}x` : entry;
+    const protectedBy = matchesAny(probe, protectedPaths) ?? matchesAny(entry.replace(/\/$/, ''), protectedPaths);
+    const dependencyOrOutput = matchesAny(probe, GENERATED) !== undefined;
+    // New dependency and build directories are left alone even though dependency directories are protected
+    // from direct edits: installing and building are what checks do.
+    if (dependencyOrOutput) continue;
+    rmSync(join(cwd, entry), { recursive: true, force: true });
+    removed.push({ path: entry, ...(protectedBy ? { protectedBy } : {}) });
+  }
+  return removed;
 }
 
 export async function isAncestor(cwd: string, ancestor: string, descendant: string): Promise<boolean> {

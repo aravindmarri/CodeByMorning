@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
+import { relative } from 'node:path';
 import { activeMs } from '../core/engine.js';
 import * as git from '../core/git.js';
 import { summarize } from '../core/ledger.js';
-import { packageVersion } from '../util/fs.js';
+import { packageVersion, toPosix } from '../util/fs.js';
 import { redact } from '../util/redact.js';
 import { nowIso } from '../util/time.js';
 function describe(run) {
@@ -112,6 +113,8 @@ export async function buildReport(session, reportDir) {
     }
     const criticalOpen = criticalIssues > 0;
     const nextActions = [];
+    // A branch removed by "cbm discard" (or by hand) leaves nothing to review, resume or open a pull request from.
+    const branchGone = ws !== undefined && existsSync(session.repo.root) && !(await git.branchExists(session.repo.root, ws.branch));
     const resumable = session.status === 'paused' || session.status === 'stopped';
     if (session.status === 'planned')
         nextActions.push(`Review the plan, then start it: cbm start --session ${session.id}`);
@@ -120,7 +123,7 @@ export async function buildReport(session, reportDir) {
     if (criticalOpen)
         nextActions.push('Look at the open findings first: cbm review');
     if (ledger.blocked > 0)
-        nextActions.push('Unblock the blocked requirements listed above, then: cbm resume');
+        nextActions.push('Resolve what is blocking the blocked requirements, then: cbm resume');
     if (ledger.failed > 0)
         nextActions.push('For a failed requirement, give a hint and retry: cbm fix <id> "what to do differently"');
     if (ws && commits.length > 0) {
@@ -130,9 +133,21 @@ export async function buildReport(session, reportDir) {
     }
     if (nextActions.length === 0 && session.status === 'completed')
         nextActions.push('Nothing was changed. Refine the request and try again.');
+    if (session.provider.simulated) {
+        const keep = nextActions.filter((line) => !line.startsWith('Open a pull request'));
+        nextActions.length = 0;
+        nextActions.push(...keep, 'This session used a simulated agent: "cbm resume" only continues it with the same --script file, and its branch is not meant to be merged. Try it on your own project: cbm start "what you want done"');
+    }
+    if (branchGone) {
+        nextActions.length = 0;
+        nextActions.push(`Branch ${ws.branch} was discarded, so there is nothing to review or resume. This report and its evidence are kept as a record.`);
+        nextActions.push('To try again, start a new session: cbm start "what you want done"');
+    }
+    // Reports get shared. Paths in them are written relative to the repository, never as absolute local paths.
+    const local = (path) => toPosix(relative(session.repo.root, path)) || '.';
     const reproduce = [];
-    if (ws && commits.length > 0) {
-        reproduce.push(hasWorktree ? `cd "${ws.path}"` : `git switch ${ws.branch}`);
+    if (ws && commits.length > 0 && !branchGone) {
+        reproduce.push(hasWorktree ? `cd "${local(ws.path)}"` : `git switch ${ws.branch}`);
         for (const check of session.checks)
             reproduce.push(check.command);
         for (const req of session.requirements) {
@@ -190,7 +205,7 @@ export async function buildReport(session, reportDir) {
         linesDeleted: files.reduce((n, f) => n + f.deleted, 0),
         commits,
         ...(ws ? { branch: ws.branch, headCommit: ws.lastCheckpoint } : {}),
-        ...(hasWorktree ? { worktreePath: ws.path } : {}),
+        ...(hasWorktree ? { worktreePath: local(ws.path) } : {}),
         baseBranch: session.repo.baseBranch,
         baseCommit: session.repo.baseCommit,
         openFindings,
@@ -208,7 +223,7 @@ export async function buildReport(session, reportDir) {
         ...(session.originalCheckout ? { originalCheckout: session.originalCheckout } : {}),
         usage: session.usage,
         diffs,
-        reportDir,
+        reportDir: local(reportDir),
     };
 }
 export const STATUS_LABEL = {
@@ -229,4 +244,9 @@ export function statusTone(status) {
     if (status === 'pending' || status === 'in_progress' || status === 'deferred')
         return 'info';
     return 'warn';
+}
+/** "Good morning", "Good afternoon" or "Good evening", by the local time the session finished. */
+export function greetingFor(model) {
+    const hour = new Date(model.finishedAt ?? model.generatedAt).getHours();
+    return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
 }

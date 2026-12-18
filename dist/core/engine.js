@@ -21,6 +21,10 @@ class Paused extends Error {
         this.detail = detail;
     }
 }
+/** Shortest wait before asking a provider again after a usage limit, whatever reset time it reported. */
+const MIN_USAGE_WAIT_MS = 60_000;
+/** Usage-limit waits in a row for one requirement before the session pauses instead. */
+const MAX_USAGE_WAITS = 3;
 /** Milliseconds the engine has actually been running across all segments. */
 export function activeMs(session, now = Date.now()) {
     return session.segments.reduce((sum, s) => sum + ((s.end ? Date.parse(s.end) : now) - Date.parse(s.start)), 0);
@@ -54,7 +58,6 @@ export class Engine {
             this.findingSeq = this.session.findings.length;
             if (loaded.recovered)
                 this.emit('recovery', 'The session file was damaged; the last good copy was restored.');
-            this.store.clearStop();
             const resuming = this.session.segments.length > 0;
             if (resuming)
                 this.session.resumeCount++;
@@ -76,6 +79,7 @@ export class Engine {
                     await this.workThroughLedger();
                     await this.finalVerification();
                     await this.independentReview();
+                    this.noteUnreviewed();
                     await this.finish();
                 }
             }
@@ -84,6 +88,9 @@ export class Engine {
                     this.pause(err.reason, err.detail);
                 }
                 else {
+                    if (err instanceof git.WorktreeTamperedError) {
+                        this.addFinding({ source: 'engine', rule: 'worktree-git-file-changed', severity: 'critical', message: redact(err.message) });
+                    }
                     this.session.status = 'paused';
                     this.session.pauseReason = 'error';
                     this.session.pauseDetail = redact(err instanceof Error ? err.message : String(err));
@@ -170,6 +177,29 @@ export class Engine {
             },
         };
     }
+    /**
+     * Only the engine moves the session branch. If an agent committed, switched branch or detached
+     * HEAD, HEAD goes back onto the session branch at the last checkpoint with the files left as
+     * they are, so that work is judged and checkpointed like any other change.
+     */
+    async restoreHead(requirementId) {
+        const ws = this.session.workspace;
+        const branch = await git.currentBranch(ws.path);
+        if (branch === ws.branch && (await git.headCommit(ws.path)) === ws.lastCheckpoint)
+            return;
+        if (branch !== ws.branch)
+            await git.git(ws.path, ['symbolic-ref', 'HEAD', `refs/heads/${ws.branch}`]);
+        await git.git(ws.path, ['reset', '-q', '--soft', ws.lastCheckpoint]);
+        this.addFinding({
+            source: 'engine',
+            rule: 'agent-moved-head',
+            severity: 'low',
+            message: 'The agent committed or switched branches in the worktree. The session branch was put back at the last verified checkpoint and the changes were kept for verification.',
+            ...(requirementId ? { requirementId } : {}),
+            resolution: 'reverted',
+        });
+        this.emit('recovery', 'The agent moved the session branch; it was put back at the last verified checkpoint with the changes kept.', requirementId);
+    }
     /** Keep rejected or interrupted work as a patch, then return the worktree to the last checkpoint. */
     async shelve(label) {
         await git.stageAll(this.cwd);
@@ -178,7 +208,7 @@ export class Engine {
         if (patch.trim() !== '') {
             ensureDir(this.store.evidenceDir);
             const name = `${label}.patch`.replace(/[^\w.-]+/g, '_');
-            writeFileSync(join(this.store.evidenceDir, name), patch, 'utf8');
+            writeFileSync(join(this.store.evidenceDir, name), redact(patch), 'utf8');
             file = `evidence/${name}`;
         }
         await git.resetHard(this.cwd, this.checkpoint);
@@ -191,7 +221,7 @@ export class Engine {
         if (!this.session.workspace) {
             const suffix = this.session.id.slice(-4);
             const branch = `cbm/${slugify(this.session.request)}-${suffix}`;
-            const path = resolve(root, this.session.config.worktreeDir, this.session.id);
+            const path = resolve(git.realPath(root), this.session.config.worktreeDir, this.session.id);
             await git.addWorktree(root, path, branch, this.session.repo.baseCommit);
             this.session.workspace = { path, branch, lastCheckpoint: this.session.repo.baseCommit };
             this.save();
@@ -223,7 +253,7 @@ export class Engine {
                 const patch = (await git.git(ws.path, ['diff', '--binary', ws.lastCheckpoint, head])).stdout;
                 ensureDir(this.store.evidenceDir);
                 const name = `unrecorded-${head.slice(0, 8)}.patch`;
-                writeFileSync(join(this.store.evidenceDir, name), patch, 'utf8');
+                writeFileSync(join(this.store.evidenceDir, name), redact(patch), 'utf8');
                 await git.resetHard(ws.path, ws.lastCheckpoint);
                 this.emit('recovery', `Found a commit the ledger had not recorded; saved it as evidence/${name} and returned to the last verified checkpoint.`);
             }
@@ -323,6 +353,7 @@ export class Engine {
                 instructionFiles: detection.instructionFiles,
             });
             this.session.usage.providerCalls++;
+            await this.restoreHead();
             if (!result.ok) {
                 if (result.kind === 'usage_limit')
                     this.session.usage.usageLimitHits++;
@@ -439,9 +470,13 @@ export class Engine {
             others: this.session.requirements.filter((r) => r.id !== req.id).map((r) => ({ id: r.id, title: r.title, status: r.status })),
         };
         const started = this.now();
+        const ignoredBefore = await git.ignoredEntries(this.cwd);
         const result = await this.provider.implement(this.providerContext(timeoutMs), input);
         attempt.providerDurationMs = this.now() - started;
         this.session.usage.providerCalls++;
+        await this.restoreHead(req.id);
+        if (result.ok || result.kind !== 'usage_limit')
+            state.signatures.delete('usage-limit-wait');
         if (this.store.stopRequested()) {
             attempt.outcome = 'interrupted';
             attempt.patchFile = await this.shelve(`${req.id}-a${attempt.number}-stopped`);
@@ -454,8 +489,11 @@ export class Engine {
             if (result.kind === 'usage_limit') {
                 attempt.outcome = 'usage_limit';
                 this.session.usage.usageLimitHits++;
-                const waitMs = result.resetAt ? Date.parse(result.resetAt) - this.now() + 60_000 : Number.NaN;
-                const canWait = Number.isFinite(waitMs) && waitMs <= limits.maxUsageWaitMinutes * 60_000 && waitMs < this.remainingMs() - limits.reserveMinutes * 60_000;
+                const waits = (state.signatures.get('usage-limit-wait') ?? 0) + 1;
+                state.signatures.set('usage-limit-wait', waits);
+                // A reset time that has already passed says nothing about when the limit really lifts, so the wait never drops below a minimum.
+                const waitMs = result.resetAt ? Math.max(MIN_USAGE_WAIT_MS, Date.parse(result.resetAt) - this.now() + 60_000) : Number.NaN;
+                const canWait = Number.isFinite(waitMs) && waits <= MAX_USAGE_WAITS && waitMs <= limits.maxUsageWaitMinutes * 60_000 && waitMs < this.remainingMs() - limits.reserveMinutes * 60_000;
                 if (canWait) {
                     this.emit('usage_limit', `Usage limit reached. Waiting ${formatDuration(waitMs)} for it to reset, then continuing.`, req.id);
                     await this.waitInterruptibly(waitMs);
@@ -510,6 +548,20 @@ export class Engine {
         }
         for (const f of scope)
             this.recordScope(f, req.id);
+        // Git-ignored files never appear in a diff, so new ones are dealt with here, before anything is run.
+        for (const entry of await git.removeNewIgnored(this.cwd, ignoredBefore, this.session.config.protectedPaths)) {
+            this.addFinding({
+                source: 'scope',
+                rule: entry.protectedBy ? 'protected-path' : 'ignored-file-created',
+                severity: entry.protectedBy ? 'high' : 'medium',
+                requirementId: req.id,
+                file: entry.path,
+                message: entry.protectedBy
+                    ? `${entry.path} is protected (${entry.protectedBy}) and was created as a git-ignored file. It was removed.`
+                    : `${entry.path} was created as a git-ignored file, which no diff would show. It was removed before verification.`,
+                resolution: 'reverted',
+            });
+        }
         if (result.claim === 'blocked') {
             attempt.outcome = 'blocked';
             attempt.patchFile = await this.shelve(`${req.id}-a${attempt.number}-blocked`);
@@ -585,6 +637,12 @@ export class Engine {
             failures.push(`Regression: ${regression.detail}${regression.newFailures.length > 0 ? ` New failures: ${regression.newFailures.slice(0, 10).join('; ')}.` : ''}\n${this.logTail(run)}`);
             failureKeys.push(`${regression.checkId}:${regression.kind}:${regression.newFailures.join(',')}`);
         }
+        // A check that was already failing without readable results gives nothing to compare a later failure with.
+        // A tool that is missing both before and now never ran at all, so it is reported as unavailable instead.
+        const uncomparable = runs.filter((run) => {
+            const before = this.session.baseline.find((b) => b.checkId === run.checkId);
+            return !run.passed && !before?.tests && !(before?.unavailable && run.unavailable);
+        });
         for (const run of runs) {
             const regressed = regressions.some((r) => r.checkId === run.checkId && r.kind !== 'fewer-tests');
             const base = toEvidence(run);
@@ -596,7 +654,9 @@ export class Engine {
                     ? `${base.summary}: worse than before the session`
                     : run.passed
                         ? `${base.summary}: no regressions`
-                        : `${base.summary}: no new failures (it was already failing before the session)`,
+                        : uncomparable.includes(run)
+                            ? `${base.summary}: cannot be compared (it was already failing before the session and reported no test results)`
+                            : `${base.summary}: no new failures (it was already failing before the session)`,
             });
         }
         req.evidence.push(...evidence);
@@ -611,14 +671,15 @@ export class Engine {
             return { kind: 'retry', feedback: ['Independent verification of your change failed. Fix the implementation (not the checks):', ...failures] };
         }
         // 4. Accepted: checkpoint it.
+        await this.restoreHead(req.id);
         const commit = await git.commitStaged(this.cwd, commitMessage(req, attempt));
-        if (commit) {
-            this.session.workspace.lastCheckpoint = commit;
-            req.commits.push(commit);
-            attempt.commit = commit;
-            for (const e of evidence)
-                e.commit = commit;
-        }
+        if (!commit)
+            throw new Error(`${req.id} passed verification but its changes could not be recorded as a checkpoint, so it was not marked as done.`);
+        this.session.workspace.lastCheckpoint = commit;
+        req.commits.push(commit);
+        attempt.commit = commit;
+        for (const e of evidence)
+            e.commit = commit;
         req.changedFiles = [...new Set([...req.changedFiles, ...files.map((f) => f.path)])];
         for (const f of integrity)
             this.recordDiffFinding(f, req.id);
@@ -631,7 +692,11 @@ export class Engine {
         }
         const commandSpecs = req.verification.filter((v) => v.kind === 'command');
         const manualSpecs = req.verification.filter((v) => v.kind === 'manual');
-        if (commandSpecs.length > 0 && manualSpecs.length === 0) {
+        if (commandSpecs.length > 0 && manualSpecs.length === 0 && uncomparable.length > 0) {
+            attempt.outcome = 'partially_verified';
+            setStatus(req, 'partially_verified', `Its acceptance checks passed, but ${uncomparable.map((r) => r.name).join(', ')} was already failing before the session without readable test results, so new failures there cannot be ruled out.`);
+        }
+        else if (commandSpecs.length > 0 && manualSpecs.length === 0) {
             attempt.outcome = 'verified';
             setStatus(req, 'verified', `All ${commandSpecs.length} acceptance check${commandSpecs.length === 1 ? '' : 's'} passed when run by the engine, with no regressions against the baseline.`);
         }
@@ -647,7 +712,7 @@ export class Engine {
             attempt.outcome = 'partially_verified';
             setStatus(req, 'implemented', 'Changes were made, but there is no automated check to verify them.');
         }
-        this.emit(req.status === 'verified' ? 'verified' : 'accepted', `${req.id} ${statusPhrase(req.status)}${commit ? ` (checkpoint ${commit.slice(0, 8)})` : ''}.`, req.id);
+        this.emit(req.status === 'verified' ? 'verified' : 'accepted', `${req.id} ${statusPhrase(req.status)} (checkpoint ${commit.slice(0, 8)}).`, req.id);
         return { kind: 'done' };
     }
     async waitInterruptibly(ms) {
@@ -716,7 +781,14 @@ export class Engine {
         const limits = this.session.config.limits;
         const runs = [];
         for (const check of this.session.checks) {
-            runs.push(await runCheck(check, { cwd: this.cwd, phase: 'final', evidenceDir: this.store.evidenceDir, label: 'final', defaultTimeoutSec: limits.checkTimeoutSec, keepEnv: this.session.config.keepEnv }));
+            runs.push(await runCheck(check, {
+                cwd: this.cwd,
+                phase: 'final',
+                evidenceDir: this.store.evidenceDir,
+                label: `final-r${this.session.reviews.length + 1}`,
+                defaultTimeoutSec: limits.checkTimeoutSec,
+                keepEnv: this.session.config.keepEnv,
+            }));
         }
         this.session.final = runs;
         for (const regression of compareWithBaseline(this.session.baseline, runs)) {
@@ -735,7 +807,14 @@ export class Engine {
             for (const spec of req.verification) {
                 if (spec.kind !== 'command' || !spec.command)
                     continue;
-                const run = await runCheck({ id: spec.id, name: spec.description, kind: 'custom', command: spec.command }, { cwd: this.cwd, phase: 'final', evidenceDir: this.store.evidenceDir, label: `final-${req.id}`, defaultTimeoutSec: limits.checkTimeoutSec, keepEnv: this.session.config.keepEnv });
+                const run = await runCheck({ id: spec.id, name: spec.description, kind: 'custom', command: spec.command }, {
+                    cwd: this.cwd,
+                    phase: 'final',
+                    evidenceDir: this.store.evidenceDir,
+                    label: `final-r${this.session.reviews.length + 1}-${req.id}`,
+                    defaultTimeoutSec: limits.checkTimeoutSec,
+                    keepEnv: this.session.config.keepEnv,
+                });
                 const evidence = toEvidence(run, spec.id);
                 evidence.commit = this.checkpoint;
                 evidence.summary = `Final re-check: ${evidence.summary}`;
@@ -796,6 +875,7 @@ export class Engine {
                 baseCommit: this.session.repo.baseCommit,
             });
             this.session.usage.providerCalls++;
+            await this.restoreHead();
             if ((await git.status(this.cwd)).length > 0) {
                 await this.shelve(`reviewer-changes-${round}`);
                 this.addFinding({ source: 'engine', rule: 'reviewer-modified-files', severity: 'low', message: 'The reviewer changed files; those changes were discarded.', resolution: 'reverted' });
@@ -832,22 +912,31 @@ export class Engine {
                 this.emit('review', 'Independent review raised no objections.');
                 return;
             }
-            for (const { req, reason } of rejected) {
+            for (const [index, { req, reason }] of rejected.entries()) {
                 this.emit('review_rejected', `${req.id}: the reviewer disagrees that this is complete: ${reason}`, req.id);
                 let corrected = false;
                 if (round === 1 && !this.store.stopRequested() && this.remainingMs() > this.session.config.limits.reserveMinutes * 60_000) {
                     const before = req.status;
-                    corrected = await this.processRequirement(req, 'correct', 1, [
-                        `An independent reviewer rejected this requirement as incomplete: ${reason}`,
-                        'Address exactly that. Do not weaken any check.',
-                    ]);
+                    try {
+                        corrected = await this.processRequirement(req, 'correct', 1, [
+                            `An independent reviewer rejected this requirement as incomplete: ${reason}`,
+                            'Address exactly that. Do not weaken any check.',
+                        ]);
+                    }
+                    catch (err) {
+                        // A pause during the correction must not reopen work that is already checkpointed, nor hide the rejection.
+                        if (req.status !== before)
+                            setStatus(req, before, 'The correction attempt was interrupted; the earlier checkpoint was kept.');
+                        for (const rest of rejected.slice(index))
+                            this.keepRejected(rest.req, rest.reason);
+                        this.save();
+                        throw err;
+                    }
                     if (!corrected && req.status !== before)
                         setStatus(req, before, 'The correction attempt did not pass verification; the earlier checkpoint was kept.');
                 }
                 if (!corrected) {
-                    if (req.status === 'verified')
-                        setStatus(req, 'partially_verified', `Automated checks pass, but the independent reviewer disagrees: ${reason}`);
-                    this.addFinding({ source: 'review', rule: 'review-rejected', severity: 'high', requirementId: req.id, message: `The independent reviewer does not accept ${req.id} as complete: ${reason}` });
+                    this.keepRejected(req, reason);
                 }
                 else {
                     this.addFinding({
@@ -865,6 +954,23 @@ export class Engine {
                 await this.finalVerification();
             }
         }
+    }
+    /** Record that a reviewer's rejection stands: the requirement is no longer fully verified. */
+    keepRejected(req, reason) {
+        if (req.status === 'verified')
+            setStatus(req, 'partially_verified', `Automated checks pass, but the independent reviewer disagrees: ${reason}`);
+        this.addFinding({ source: 'review', rule: 'review-rejected', severity: 'high', requirementId: req.id, message: `The independent reviewer does not accept ${req.id} as complete: ${reason}` });
+    }
+    /** Say so when a verified requirement's newest commit was never seen by the independent reviewer. */
+    noteUnreviewed() {
+        if (!this.session.config.review.enabled)
+            return;
+        const unreviewed = this.session.requirements.filter((r) => r.status === 'verified' && r.commits.length > 0 && !this.reviewedAtHead(r));
+        if (unreviewed.length === 0)
+            return;
+        const note = `The independent review did not cover the latest commit of ${unreviewed.map((r) => r.id).join(', ')}. Their checks passed, but no reviewer has looked at that change.`;
+        if (!this.session.planNotes.includes(note))
+            this.session.planNotes.push(note);
     }
     /** True when the requirement's newest commit has already been looked at by a reviewer. */
     reviewedAtHead(req) {

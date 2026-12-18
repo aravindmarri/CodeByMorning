@@ -1,3 +1,4 @@
+import { UserError } from '../util/errors.js';
 import { loadConfig } from './config.js';
 import * as git from './git.js';
 import { isBlocking, scanIntegrity } from './integrity.js';
@@ -12,7 +13,7 @@ async function resolveBase(cwd, requested) {
         if (ok.exitCode === 0)
             return ref;
     }
-    throw new Error(requested ? `"${requested}" is not a commit or branch in this repository.` : 'Could not find a base branch to compare with. Pass one: cbm audit --base <branch>');
+    throw new UserError(requested ? `"${requested}" is not a commit or branch in this repository.` : 'Could not find a base branch to compare with. Pass one: cbm audit --base <branch>');
 }
 /**
  * Audit the commits on the current branch for weakened checks and scope creep.
@@ -21,10 +22,10 @@ async function resolveBase(cwd, requested) {
 export async function auditBranch(cwd, baseRef) {
     const root = await git.repoRoot(cwd);
     if (!root)
-        throw new Error('This directory is not inside a Git repository.');
+        throw new UserError('This directory is not inside a Git repository. Run this from your project, or try "cbm demo".');
     const head = await git.headCommit(root);
     if (!head)
-        throw new Error('This repository has no commits yet.');
+        throw new UserError('This repository has no commits yet.');
     const ref = await resolveBase(root, baseRef);
     const base = (await git.git(root, ['merge-base', ref, 'HEAD'])).stdout.trim();
     const files = await git.changedFiles(root, base, head);

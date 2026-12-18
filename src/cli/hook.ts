@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
+import { type PlatformPath, join, posix, win32 } from 'node:path';
 import { toPosix } from '../util/fs.js';
 import { matchesAny } from '../util/glob.js';
 
@@ -15,11 +15,19 @@ export interface HookInput {
   cwd?: string;
 }
 
+/** Options that can sit between `git` and its subcommand, including the ones that point it at another repository. */
+const GIT_OPTIONS = String.raw`(?:(?:-[Cc]|--git-dir|--work-tree|--namespace|--exec-path)(?:\s+|=)(?:"[^"]*"|'[^']*'|\S+)\s+|-\S+\s+)*`;
+
 /** Shell commands an unattended agent has no business running. Best effort: this is a guard rail, not a sandbox. */
 const DENIED_COMMANDS: Array<{ re: RegExp; why: string }> = [
-  { re: /\bgit\s+(?:-\S+\s+)*(?:push|commit|checkout|switch|reset|merge|rebase|worktree|clean|stash|tag|remote|config)\b/, why: 'git history, branches and remotes are managed by CodeByMorning' },
+  {
+    re: new RegExp(
+      String.raw`\bgit\s+${GIT_OPTIONS}(?:push|commit|checkout|switch|restore|reset|merge|rebase|cherry-pick|revert|worktree|clean|stash|tag|remote|config|update-ref|symbolic-ref|filter-branch)\b`,
+    ),
+    why: 'git history, branches and remotes are managed by CodeByMorning',
+  },
   { re: /\bgit\b.*\s(?:--output(?:=|\s|$)|--no-index\b|--ext-diff\b|-c\s|--exec-path|--upload-pack|--receive-pack)/, why: 'this git option can write files or run other programs' },
-  { re: /\bgit\s+branch\s+-[dDmM]\b/, why: 'branches are managed by CodeByMorning' },
+  { re: new RegExp(String.raw`\bgit\s+${GIT_OPTIONS}branch\b.*\s(?:-[a-zA-Z]*[dDmMfcC]\b|--(?:force|delete|move|copy)\b)`), why: 'branches are managed by CodeByMorning' },
   { re: /\bgh\s+\S+/, why: 'GitHub operations are left to the developer' },
   { re: /\b(?:npm|pnpm|yarn|bun)\s+publish\b|\bdotnet\s+nuget\s+push\b|\bcargo\s+publish\b|\btwine\s+upload\b|\bdocker\s+push\b/, why: 'publishing is never automatic' },
   {
@@ -39,6 +47,36 @@ const DENIED_COMMANDS: Array<{ re: RegExp; why: string }> = [
   { re: /\bsudo\b|\bchmod\s+-R\s+777\b|\bformat\s+[A-Za-z]:/i, why: 'privileged or destructive system commands are not allowed' },
 ];
 
+/**
+ * The real location of a path that may not exist yet: links are followed in the deepest part
+ * that does exist, and the remaining names are appended. Without this a link inside the
+ * worktree could point a write anywhere.
+ */
+function canonical(path: PlatformPath, target: string): string {
+  let current = target;
+  const tail: string[] = [];
+  for (let hops = 0; hops < 64; hops++) {
+    try {
+      return path.join(realpathSync.native(current), ...tail);
+    } catch {
+      try {
+        if (lstatSync(current).isSymbolicLink()) {
+          // A link whose target does not exist yet: writing through it creates the target.
+          current = path.resolve(path.dirname(current), readlinkSync(current));
+          continue;
+        }
+      } catch {
+        // Not there at all; fall through to the parent.
+      }
+      const parent = path.dirname(current);
+      if (parent === current) return target;
+      tail.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+  return target;
+}
+
 /** Decide whether a tool call may proceed. Returns a reason when it must be denied. */
 export function evaluateGuard(input: HookInput, rules: GuardRules): string | undefined {
   const tool = input.tool_name ?? '';
@@ -46,14 +84,30 @@ export function evaluateGuard(input: HookInput, rules: GuardRules): string | und
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
     const raw = (args.file_path ?? args.notebook_path ?? args.path) as string | undefined;
     if (typeof raw !== 'string' || raw === '') return undefined;
-    const absolute = isAbsolute(raw) ? resolve(raw) : resolve(input.cwd ?? rules.worktree, raw);
-    const rel = toPosix(relative(resolve(rules.worktree), absolute));
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
-      return `CodeByMorning: ${raw} is outside the session worktree. Only files inside ${rules.worktree} may be changed.`;
+    // A Windows worktree is judged by Windows rules whatever this process runs on, so the decision
+    // depends on the paths and not on the machine evaluating them.
+    const windows = process.platform === 'win32' || /^(?:[A-Za-z]:[\\/]|\\\\)/.test(rules.worktree);
+    const path = windows ? win32 : posix;
+    const native = (process.platform === 'win32') === windows;
+    const settle = (p: string) => (native ? canonical(path, p) : p);
+    const outside = `CodeByMorning: ${raw} is outside the session worktree. Only files inside ${rules.worktree} may be changed.`;
+    const worktree = settle(path.resolve(rules.worktree));
+    const absolute = settle(path.isAbsolute(raw) ? path.resolve(raw) : path.resolve(input.cwd ?? rules.worktree, raw));
+    let rel = toPosix(path.relative(worktree, absolute));
+    if (rel === '' || rel === '..' || rel.startsWith('../') || path.isAbsolute(rel)) return outside;
+    if (windows) {
+      // Windows drops trailing dots and spaces from a name and treats "name:stream" as part of the same file.
+      if (rel.includes(':')) return outside;
+      rel = rel
+        .split('/')
+        .map((segment) => segment.replace(/[. ]+$/, ''))
+        .join('/');
+      if (rel === '' || rel.split('/').includes('')) return outside;
     }
-    const protectedBy = matchesAny(rel, rules.protectedPaths);
+    const platform = windows ? 'win32' : process.platform;
+    const protectedBy = matchesAny(rel, rules.protectedPaths, platform);
     if (protectedBy) return `CodeByMorning: ${rel} is protected (${protectedBy}) and must not be changed in this session.`;
-    if (rules.allowedPaths.length > 0 && !matchesAny(rel, rules.allowedPaths)) {
+    if (rules.allowedPaths.length > 0 && !matchesAny(rel, rules.allowedPaths, platform)) {
       return `CodeByMorning: ${rel} is outside the directories this session may change (${rules.allowedPaths.join(', ')}).`;
     }
     return undefined;
@@ -69,19 +123,26 @@ export function evaluateGuard(input: HookInput, rules: GuardRules): string | und
 
 /** Entry point for `cbm hook guard <sessionDir>`: a Claude Code PreToolUse hook. */
 export async function runGuardHook(sessionDir: string | undefined): Promise<number> {
-  let text = '';
-  for await (const chunk of process.stdin) text += chunk;
   let reason: string | undefined;
+  let failed = false;
   try {
+    let text = '';
+    for await (const chunk of process.stdin) text += chunk;
     const rules = JSON.parse(readFileSync(join(sessionDir ?? '', 'guard.json'), 'utf8')) as GuardRules;
     if (typeof rules.worktree !== 'string' || !Array.isArray(rules.protectedPaths) || !Array.isArray(rules.allowedPaths)) throw new Error('incomplete rules');
     reason = evaluateGuard(JSON.parse(text) as HookInput, rules);
   } catch {
     // Fail closed: a guard that cannot read its rules must not wave tool calls through.
+    failed = true;
     reason = 'CodeByMorning: the session guard could not read its rules, so this tool call is denied. Report the requirement as blocked.';
   }
   if (reason) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+  }
+  if (failed) {
+    // Exit code 2 is the one Claude Code treats as "block this call" even if it cannot parse the output above.
+    process.stderr.write(`${reason}\n`);
+    return 2;
   }
   return 0;
 }

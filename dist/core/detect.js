@@ -71,7 +71,11 @@ export function detect(root) {
     const hasCsproj = solution !== undefined || entries.some((e) => /\.(cs|fs|vb)proj$/.test(e)) || hasNestedProject(root);
     if (hasCsproj) {
         stack.push('.NET');
-        const target = solution ? ` ${quoteIfNeeded(solution)}` : '';
+        // The name ends up in a command line, so only plain names are used. Without one, dotnet finds the solution itself.
+        const named = solution !== undefined && SAFE_FILE_NAME.test(solution);
+        if (solution !== undefined && !named)
+            notes.push('The solution file has an unusual name, so the build and test commands do not name it. Configure checks if that picks the wrong project.');
+        const target = solution !== undefined && named ? ` ${quoteIfNeeded(solution)}` : '';
         checks.push({ id: 'dotnet-build', name: 'Build', kind: 'build', command: `dotnet build${target} --nologo` });
         checks.push({ id: 'dotnet-test', name: 'Tests', kind: 'test', command: `dotnet test${target} --nologo` });
     }
@@ -135,6 +139,8 @@ function hasNestedProject(root) {
     }
     return false;
 }
+/** Letters, digits, spaces, dots, dashes and underscores: nothing a shell treats specially once quoted. */
+const SAFE_FILE_NAME = /^[\w.][\w .-]*$/;
 function quoteIfNeeded(name) {
     return /\s/.test(name) ? `"${name}"` : name;
 }

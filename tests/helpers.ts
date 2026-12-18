@@ -1,19 +1,57 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { after } from 'node:test';
 import { mergeConfig } from '../src/core/config.js';
 import { Engine, type EngineOptions } from '../src/core/engine.js';
 import { snapshotRepo } from '../src/core/preflight.js';
 import { SessionStore, createSession } from '../src/core/session.js';
 import type { Session } from '../src/core/types.js';
+import { hermeticGitEnv } from '../src/demo/demo.js';
 import { type Script, ScriptedProvider } from '../src/providers/scripted.js';
 import type { ImplementInput, Provider, ProviderContext } from '../src/providers/types.js';
 import { run } from '../src/util/proc.js';
 
 const IDENTITY = { GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.com' };
 
+// Every git process a test starts, directly or through the engine or the CLI, inherits this
+// process's environment. Making that environment hermetic once keeps the developer's own git
+// configuration (signing, hooks, templates) and any repository a parent git hook points at
+// out of every test.
+const hermetic = hermeticGitEnv(process.env, IDENTITY);
+for (const name of Object.keys(process.env)) {
+  if (!(name in hermetic)) delete process.env[name];
+}
+Object.assign(process.env, hermetic);
+
+/** Scenario tests start real git and test-runner processes; a hung one must fail the test, not the whole job. */
+export const SCENARIO = { timeout: 300_000 };
+
+const tempDirs: string[] = [];
+
+/** A new temporary directory that is removed when the test file finishes. */
+export function tempDir(prefix: string): string {
+  return track(mkdtempSync(join(tmpdir(), prefix)));
+}
+
+/** Remove a directory someone else created when the test file finishes. */
+export function track(dir: string): string {
+  tempDirs.push(dir);
+  return dir;
+}
+
+after(() => {
+  for (const dir of tempDirs.splice(0)) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // Leftovers in the temp directory are untidy, not a test failure.
+    }
+  }
+});
+
 export async function sh(cwd: string, command: string, args: string[]): Promise<string> {
-  const result = await run(command, args, { cwd, env: { ...process.env, ...IDENTITY } });
+  const result = await run(command, args, { cwd });
   if (result.exitCode !== 0) throw new Error(`${command} ${args.join(' ')} failed: ${result.stderr || result.spawnError}`);
   return result.stdout.trim();
 }
@@ -38,14 +76,27 @@ export const BASE_FILES: Record<string, string> = {
 };
 
 export async function makeRepo(extra: Record<string, string> = {}, dirPrefix = 'cbm-test-'): Promise<string> {
-  const root = mkdtempSync(join(tmpdir(), dirPrefix));
+  const root = tempDir(dirPrefix);
   write(root, { ...BASE_FILES, ...extra });
   await sh(root, 'git', ['init', '-q', '-b', 'main']);
   await sh(root, 'git', ['config', 'core.autocrlf', 'false']);
   await sh(root, 'git', ['config', 'user.name', 'Test']);
   await sh(root, 'git', ['config', 'user.email', 'test@example.com']);
   await sh(root, 'git', ['add', '-A']);
-  await sh(root, 'git', ['commit', '-q', '-m', 'initial']);
+  await sh(root, 'git', ['commit', '-q', '--no-gpg-sign', '-m', 'initial']);
+  return root;
+}
+
+/** A repository holding only the given files: no manifest, so no project checks are detected. */
+export async function makePlainRepo(files: Record<string, string>): Promise<string> {
+  const root = tempDir('cbm-test-');
+  write(root, files);
+  await sh(root, 'git', ['init', '-q', '-b', 'main']);
+  await sh(root, 'git', ['config', 'core.autocrlf', 'false']);
+  await sh(root, 'git', ['config', 'user.name', 'Test']);
+  await sh(root, 'git', ['config', 'user.email', 'test@example.com']);
+  await sh(root, 'git', ['add', '-A']);
+  await sh(root, 'git', ['commit', '-q', '--no-gpg-sign', '-m', 'initial']);
   return root;
 }
 
