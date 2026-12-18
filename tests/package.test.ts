@@ -51,6 +51,45 @@ test('every manifest carries the same version', () => {
   assert.equal(cbm(['--version']).stdout.trim(), version);
 });
 
+test('the npm package carries what the CLI needs at run time, and nothing from development', () => {
+  const pkg = json('package.json') as {
+    bin: Record<string, string>;
+    repository: { url: string };
+    bugs: { url: string };
+    homepage: string;
+    license: string;
+    engines: { node: string };
+    publishConfig: { access: string };
+    dependencies?: Record<string, string>;
+  };
+  assert.deepEqual(Object.keys(pkg.bin).sort(), ['cbm', 'codebymorning']);
+  for (const target of Object.values(pkg.bin)) assert.ok(existsSync(join(ROOT, target)), `${target} exists`);
+  assert.match(pkg.repository.url, /github\.com\/aravindmarri\/CodeByMorning/);
+  assert.ok(pkg.bugs.url && pkg.homepage && pkg.license === 'MIT' && pkg.engines.node);
+  assert.equal(pkg.publishConfig.access, 'public');
+  assert.equal(pkg.dependencies, undefined, 'no runtime dependencies');
+
+  // `npm pack --dry-run --json` lists exactly what would be published. A shell
+  // is needed on Windows, where npm is a .cmd script; the arguments are fixed.
+  const pack = spawnSync('npm pack --dry-run --json --ignore-scripts', { cwd: ROOT, encoding: 'utf8', shell: true });
+  assert.equal(pack.status, 0, pack.stderr);
+  const files = new Set((JSON.parse(pack.stdout) as Array<{ files: Array<{ path: string }> }>)[0]?.files.map((f) => f.path.replace(/\\/g, '/')));
+  for (const needed of [
+    'bin/cbm.js',
+    'dist/cli/main.js',
+    'demo/script/script.json',
+    'demo/repo/package.json',
+    'templates/fix-failing-tests.md',
+    'skills/codebymorning/SKILL.md',
+    '.claude-plugin/plugin.json',
+    'README.md',
+    'LICENSE',
+  ])
+    assert.ok(files.has(needed), `${needed} is published`);
+  const unwanted = [...files].filter((f) => /^(src|tests|\.build|node_modules|examples|evaluations|\.github)\//.test(f));
+  assert.deepEqual(unwanted, [], 'no sources, tests or build output are published');
+});
+
 test('the plugin and marketplace manifests have the fields Claude Code requires', () => {
   const plugin = json('.claude-plugin/plugin.json');
   assert.equal(plugin.name, 'codebymorning');

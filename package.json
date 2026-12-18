@@ -7,11 +7,12 @@
   "homepage": "https://github.com/aravindmarri/CodeByMorning#readme",
   "repository": { "type": "git", "url": "git+https://github.com/aravindmarri/CodeByMorning.git" },
   "bugs": { "url": "https://github.com/aravindmarri/CodeByMorning/issues" },
-  "keywords": ["claude-code", "agent-skills", "ai-coding", "autonomous-agent", "verification", "git-worktree", "developer-tools", "cli"],
+  "keywords": ["claude-code", "claude-code-plugin", "agent-skills", "ai-coding", "autonomous-agent", "verification", "test-integrity", "git-worktree", "developer-tools", "cli"],
   "type": "module",
   "bin": { "cbm": "bin/cbm.js", "codebymorning": "bin/cbm.js" },
   "files": ["bin", "dist", "demo", "templates", "skills", ".claude-plugin", "assets/icon.png", "README.md", "LICENSE", "CHANGELOG.md"],
   "engines": { "node": ">=22" },
+  "publishConfig": { "access": "public" },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
