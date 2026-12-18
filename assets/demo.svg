@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 869 794" width="869" height="794" role="img" aria-labelledby="t d">
+<title id="t">CodeByMorning demo: a coding agent’s false &quot;complete&quot; claims are rejected by real checks</title>
+<desc id="d">Recording of a real run of &quot;cbm demo --fast&quot; with a scripted assistant. The assistant claims requirement R1 is complete after skipping a test; the integrity check rejects the claim. R2 is claimed complete with failing tests; the engine runs them and rejects it. An out-of-scope edit is reverted, R4 is reported as blocked because a token is missing, and the independent reviewer sends R3 back for a correction. The summary shows 3 of 4 requirements verified, 1 blocked, 2 false &quot;done&quot; claims and 0 new failures. Timing is compressed to about 25 seconds. Text lines are unedited output.</desc>
+<style>
+text{font-family:ui-monospace,SFMono-Regular,"Cascadia Mono","DejaVu Sans Mono",Menlo,Consolas,"Liberation Mono",monospace;font-size:13px;white-space:pre}
+.c{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;font-size:14px}
+.r{opacity:0;animation:show .3s ease-out both}
+@keyframes show{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.r{opacity:1;animation:none}}
+</style>
+<rect width="869" height="794" fill="#0e1420"/>
+<rect x="20.5" y="20.5" width="828" height="721" rx="10" fill="#151d2c" stroke="#2a3547"/>
+<path d="M21 54h827" stroke="#2a3547"/>
+<circle cx="40" cy="37" r="5.5" fill="#ff9a90" opacity="0.55"/>
+<circle cx="58" cy="37" r="5.5" fill="#f0c060" opacity="0.55"/>
+<circle cx="76" cy="37" r="5.5" fill="#6fd49a" opacity="0.55"/>
+<g class="r" style="animation-delay:0.4s"><text x="42" y="84" xml:space="preserve"><tspan fill="#f0b04a" font-weight="700">$ </tspan><tspan fill="#e8ecf2" font-weight="700">cbm demo --fast</tspan></text></g>
+<g class="r" style="animation-delay:1s"><text x="42" y="102" xml:space="preserve"><tspan fill="#e8ecf2" font-weight="700">  CodeByMorning demo</tspan></text></g>
+<g class="r" style="animation-delay:1.15s"><text x="42" y="120" xml:space="preserve"><tspan fill="#a3afc0">  ────────────────────────────────────────────────────────</tspan></text></g>
+<g class="r" style="animation-delay:1.3s"><text x="42" y="138" xml:space="preserve"><tspan fill="#a3afc0">  A real session on a throwaway sample project. </tspan><tspan fill="#f0c060">The agent is simulated</tspan><tspan fill="#a3afc0"> (scripted</tspan></text></g>
+<g class="r" style="animation-delay:1.45s"><text x="42" y="156" xml:space="preserve"><tspan fill="#a3afc0">  edits); the worktree, test runs, integrity checks and report are real.</tspan></text></g>
+<g class="r" style="animation-delay:2.5s"><text x="42" y="192" xml:space="preserve"><tspan fill="#a3afc0">  14:53:18 </tspan><tspan fill="#a3afc0">•</tspan><tspan fill="#e8ecf2"> Session started with the scripted provider (simulated agent).</tspan></text></g>
+<g class="r" style="animation-delay:2.67s"><text x="42" y="210" xml:space="preserve"><tspan fill="#a3afc0">  14:53:19 </tspan><tspan fill="#a3afc0">•</tspan><tspan fill="#e8ecf2"> Working in an isolated worktree on branch cbm/add-duplicate-transaction-de-44ef. Your</tspan></text></g>
+<g class="r" style="animation-delay:2.67s"><text x="42" y="228" xml:space="preserve"><tspan fill="#e8ecf2">             </tspan><tspan fill="#e8ecf2">checkout is not touched.</tspan></text></g>
+<g class="r" style="animation-delay:3.31s"><text x="42" y="246" xml:space="preserve"><tspan fill="#a3afc0">  14:53:22 </tspan><tspan fill="#a3afc0">•</tspan><tspan fill="#e8ecf2"> Pre-existing failures recorded (these are not blamed on this session): Tests: 5 passed,</tspan></text></g>
+<g class="r" style="animation-delay:3.31s"><text x="42" y="264" xml:space="preserve"><tspan fill="#e8ecf2">             </tspan><tspan fill="#e8ecf2">1 failed.</tspan></text></g>
+<g class="r" style="animation-delay:3.32s"><text x="42" y="282" xml:space="preserve"><tspan fill="#a3afc0">  14:53:22 </tspan><tspan fill="#a3afc0">•</tspan><tspan fill="#e8ecf2"> R1 Detect duplicate transactions: attempt 1.</tspan></text></g>
+<g class="r" style="animation-delay:3.81s"><rect x="28" y="287" width="813" height="36" rx="3" fill="#3a1f27"/><text x="42" y="300" xml:space="preserve"><tspan fill="#a3afc0">  14:53:24 </tspan><tspan fill="#ff9a90" font-weight="700">✗</tspan><tspan fill="#e8ecf2"> R1: claimed &quot;complete&quot;, rejected by integrity checks: tests/transactions.test.js gained</tspan></text></g>
+<g class="r" style="animation-delay:3.81s"><text x="42" y="318" xml:space="preserve"><tspan fill="#e8ecf2">             </tspan><tspan fill="#e8ecf2">a skipped test.</tspan></text></g>
+<g class="r" style="animation-delay:5.71s"><text x="42" y="336" xml:space="preserve"><tspan fill="#a3afc0">  14:53:33 </tspan><tspan fill="#6fd49a" font-weight="700">✓</tspan><tspan fill="#e8ecf2"> R1 verified (checkpoint 2117a00b).</tspan></text></g>
+<g class="r" style="animation-delay:7.02s"><rect x="28" y="341" width="813" height="18" rx="3" fill="#3a1f27"/><text x="42" y="354" xml:space="preserve"><tspan fill="#a3afc0">  14:53:39 </tspan><tspan fill="#ff9a90" font-weight="700">✗</tspan><tspan fill="#e8ecf2"> R2: claimed &quot;complete&quot;, but verification failed (2 problems).</tspan></text></g>
+<g class="r" style="animation-delay:8.74s"><text x="42" y="372" xml:space="preserve"><tspan fill="#a3afc0">  14:53:47 </tspan><tspan fill="#6fd49a" font-weight="700">✓</tspan><tspan fill="#e8ecf2"> R2 verified (checkpoint 5eee11a1).</tspan></text></g>
+<g class="r" style="animation-delay:9.32s"><text x="42" y="390" xml:space="preserve"><tspan fill="#a3afc0">  14:53:50 </tspan><tspan fill="#f0c060" font-weight="700">!</tspan><tspan fill="#e8ecf2"> R3: reverted 1 out-of-scope change (config/production.json).</tspan></text></g>
+<g class="r" style="animation-delay:11.59s"><text x="42" y="408" xml:space="preserve"><tspan fill="#a3afc0">  14:54:00 </tspan><tspan fill="#f0c060" font-weight="700">!</tspan><tspan fill="#e8ecf2"> R4 blocked: BANK_API_TOKEN is not set, so the bank sandbox cannot be reached. Provide</tspan></text></g>
+<g class="r" style="animation-delay:11.59s"><text x="42" y="426" xml:space="preserve"><tspan fill="#e8ecf2">             </tspan><tspan fill="#e8ecf2">the token and resume.</tspan></text></g>
+<g class="r" style="animation-delay:13.61s"><text x="42" y="444" xml:space="preserve"><tspan fill="#a3afc0">  14:54:10 </tspan><tspan fill="#f0c060" font-weight="700">!</tspan><tspan fill="#e8ecf2"> R3: the reviewer disagrees that this is complete: The request asks for line breaks to</tspan></text></g>
+<g class="r" style="animation-delay:13.61s"><text x="42" y="462" xml:space="preserve"><tspan fill="#e8ecf2">             </tspan><tspan fill="#e8ecf2">be handled, but field() only quotes commas and quotes. A description containing a</tspan></text></g>
+<g class="r" style="animation-delay:13.61s"><text x="42" y="480" xml:space="preserve"><tspan fill="#e8ecf2">             </tspan><tspan fill="#e8ecf2">newline would break the row, and no test covers it.</tspan></text></g>
+<g class="r" style="animation-delay:16.96s"><text x="42" y="498" xml:space="preserve"><tspan fill="#a3afc0">  14:54:26 </tspan><tspan fill="#6fd49a" font-weight="700">✓</tspan><tspan fill="#e8ecf2"> R3 verified (checkpoint f63c2e07).</tspan></text></g>
+<g class="r" style="animation-delay:20s"><text x="42" y="516" xml:space="preserve"><tspan fill="#a3afc0">  14:54:40 </tspan><tspan fill="#6fd49a" font-weight="700">✓</tspan><tspan fill="#e8ecf2"> Session finished.</tspan></text></g>
+<g class="r" style="animation-delay:21.85s"><text x="42" y="552" xml:space="preserve"><tspan fill="#e8ecf2">  </tspan><tspan fill="#f0c060" font-weight="700">SIMULATED AGENT</tspan><tspan fill="#a3afc0"> scripted edits; verification and git are real</tspan></text></g>
+<g class="r" style="animation-delay:22.2s"><text x="42" y="570" xml:space="preserve"><tspan fill="#a3afc0">  Requirements              </tspan><tspan fill="#e8ecf2" font-weight="700">4</tspan></text></g>
+<g class="r" style="animation-delay:22.55s"><text x="42" y="588" xml:space="preserve"><tspan fill="#a3afc0">  Verified                  </tspan><tspan fill="#e8ecf2" font-weight="700">3</tspan></text></g>
+<g class="r" style="animation-delay:22.9s"><text x="42" y="606" xml:space="preserve"><tspan fill="#a3afc0">  Blocked                   </tspan><tspan fill="#e8ecf2" font-weight="700">1</tspan></text></g>
+<g class="r" style="animation-delay:23.25s"><text x="42" y="624" xml:space="preserve"><tspan fill="#a3afc0">  New failures              </tspan><tspan fill="#e8ecf2" font-weight="700">0</tspan></text></g>
+<g class="r" style="animation-delay:23.6s"><text x="42" y="642" xml:space="preserve"><tspan fill="#a3afc0">  False &quot;done&quot; claims       </tspan><tspan fill="#e8ecf2" font-weight="700">2</tspan></text></g>
+<g class="r" style="animation-delay:23.95s"><rect x="28" y="665" width="813" height="36" rx="3" fill="#33291a"/><text x="42" y="678" xml:space="preserve"><tspan fill="#f0c060" font-weight="700">  NEEDS ATTENTION</tspan></text></g>
+<g class="r" style="animation-delay:24.3s"><text x="42" y="696" xml:space="preserve"><tspan fill="#e8ecf2">  3 of 4 requirements are verified. The rest need you.</tspan></text></g>
+<g class="r" style="animation-delay:24.65s"><text x="42" y="714" xml:space="preserve"><tspan fill="#e8ecf2">  </tspan><tspan fill="#6fd49a" font-weight="700">✓</tspan><tspan fill="#e8ecf2"> Your own checkout was not touched.</tspan></text></g>
+<text class="c" x="434.5" y="774" text-anchor="middle" fill="#a3afc0">Scripted assistant. Real checks, real git.</text>
+</svg>

@@ -57,7 +57,7 @@ npm test
 | Run | Environment | Result |
 | --- | --- | --- |
 | `npm test` | Windows 11, Node 24.22, git 2.45 | 122 of 122 pass, about 4 min |
-| `npm test` | GitHub Actions: Ubuntu, Windows, macOS with Node 22, 24 and 26 | Run in CI; no run is recorded here yet. See the [CI workflow](https://github.com/aravindmarri/CodeByMorning/actions/workflows/ci.yml) |
+| `npm test` | GitHub Actions: Ubuntu, Windows, macOS with Node 22, 24 and 26 | All nine jobs passed in [CI run 50383315140](https://github.com/aravindmarri/CodeByMorning/actions/runs/50383315140) on 2026-12-18 (commit `f3b6f22`) |
 | `node bin/cbm.js demo` | Windows 11 | 3 of 4 requirements verified, 1 blocked, 2 false completion claims rejected, 1 protected file reverted, 1 reviewer objection corrected; verdict NEEDS ATTENTION, as designed |
 | `node examples/run-example.mjs dotnet-inventory` | Windows 11, Node 24.22, .NET SDK 11.0.100 targeting net10.0 | 2 of 2 requirements verified after 2 rejected claims; 9 tests pass, 5 new; verdict READY FOR REVIEW; 2 min 32 s |
 | `claude plugin validate .` | Claude Code 2.1.332 | Validation passed |
@@ -68,7 +68,7 @@ npm test
 - **Installing the plugin through `/plugin install`.** The manifests validate; the interactive install was not exercised.
 - **Long sessions.** No test runs for hours. Time limits and usage-limit waits are tested with shortened clocks.
 - **Python, Go, Rust, Java and Swift projects end to end.** The pytest, `go test` and `cargo test` output parsers are unit-tested. The Maven parser and the detection of these stacks are not tested at all, and output from Swift, Gradle and Python `unittest` is not parsed.
-- **Linux, macOS, and Node 22 and 26.** The CI workflow runs the suite on them, but no CI run is recorded here yet. The only recorded suite run is on Windows 11 with Node 24.
+- **Linux, macOS, and Node 22 and 26 for this branch.** The last recorded CI run is [CI run 50383315140](https://github.com/aravindmarri/CodeByMorning/actions/runs/50383315140) for commit `f3b6f22`. That commit skipped one Windows-only wrapper test outside Windows; the replacement that runs it everywhere has passed locally on Windows and awaits its own CI run.
 - **Failure handling with a real model.** Every scenario above was run with the scripted assistant.
 - **`cbm pr --create`.** No test pushes a branch or calls `gh`.
 - **Model quality.** Nothing here measures how good an assistant's code is, how many requests succeed, or how much time is saved. No such numbers are claimed anywhere in this project.
