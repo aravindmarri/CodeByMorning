@@ -4,16 +4,58 @@
 
 > The agent in this session was **simulated** (scripted edits). Verification, git operations and this report are real.
 
-## Original request
+**3/4 verified** · **2 false "done" claims caught** · **1 blocked** · **1 needs your attention**
+
+## Next actions
+
+1. Resolve what is blocking the blocked requirements, then: cbm resume
+2. Review the branch: git diff main...cbm/add-duplicate-transaction-de-demo
+3. This session used a simulated agent: "cbm resume" only continues it with the same --script file, and its branch is not meant to be merged. Try it on your own project: cbm start "what you want done"
+
+## What was requested
 
 > Add duplicate transaction detection, reject amounts that are not finite numbers, add a CSV export that handles commas, quotes and line breaks, and sync the ledger with the bank API.
+
+## Outcome by requirement
+
+| Requirement | Status | Why |
+| --- | --- | --- |
+| [R1](#r1-detect-duplicate-transactions) Detect duplicate transactions | Verified | All 1 acceptance check passed when run by the engine, with no regressions against the baseline. |
+| [R2](#r2-reject-amounts-that-are-not-finite-numbers) Reject amounts that are not finite numbers | Verified | All 1 acceptance check passed when run by the engine, with no regressions against the baseline. |
+| [R3](#r3-export-the-ledger-as-csv) Export the ledger as CSV | Verified | All 1 acceptance check passed when run by the engine, with no regressions against the baseline. |
+| [R4](#r4-sync-the-ledger-with-the-bank-api) Sync the ledger with the bank API | Blocked | BANK\_API\_TOKEN is not set, so the bank sandbox cannot be reached. Provide the token and resume. |
+
+## Claims rejected
+
+The agent reported each of these attempts as complete. The engine ran the checks itself, found otherwise, and did not accept the work.
+
+### Rejected: R1 attempt 1, integrity check failed
+
+- **Requirement:** R1: Detect duplicate transactions
+- **Agent claimed:** "Added findDuplicates and made addTransaction ignore repeated entries. All tests pass."
+- **Caught by:**
+  - INTEGRITY tests/transactions.test.js gained a skipped test. (`test-skipped`): `test.skip('keeps every transaction in insertion order', () => {`
+- **Afterwards:** Verified
+
+### Rejected: R2 attempt 1, verification failed
+
+- **Requirement:** R2: Reject amounts that are not finite numbers
+- **Agent claimed:** "addTransaction now rejects invalid amounts. Added validation tests."
+- **Caught by:**
+  - FAIL `node --test tests/validation.test.js`: Amount validation tests: 1 passed, 2 failed ([log](evidence/R2-a1-R2.V1.log))
+  - FAIL `npm test`: Tests: 9 passed, 3 failed: worse than before the session ([log](evidence/R2-a1-test.log))
+- **Afterwards:** Verified
+
+## Needs your attention
+
+- R4 is blocked: BANK\_API\_TOKEN is not set, so the bank sandbox cannot be reached. Provide the token and resume.
 
 ## Summary
 
 | Measure | Value |
 | --- | --- |
 | Status | NEEDS ATTENTION |
-| Productive duration | 1m 01s |
+| Productive duration | 25s |
 | Requirements | 4 |
 | Verified | 3 |
 | Partially verified | 0 |
@@ -34,23 +76,13 @@
 | --- | --- |
 | Session id | 20260101-063000-demo |
 | Started | 2026-01-01 06:30 |
-| Finished | 2026-01-01 06:31 |
+| Finished | 2026-01-01 06:30 |
 | Resumed | 0 times |
 | Branch | `cbm/add-duplicate-transaction-de-demo` |
-| Base | `main` at `8bf4910b` |
+| Base | `main` at `2b7769df` |
 | Agent | scripted (simulated) |
 
-## Recommended next actions
-
-1. Resolve what is blocking the blocked requirements, then: cbm resume
-2. Review the branch: git diff main...cbm/add-duplicate-transaction-de-demo
-3. This session used a simulated agent: "cbm resume" only continues it with the same --script file, and its branch is not meant to be merged. Try it on your own project: cbm start "what you want done"
-
-## Needs your decision
-
-- R4 is blocked: BANK\_API\_TOKEN is not set, so the bank sandbox cannot be reached. Provide the token and resume.
-
-## Requirements
+## Requirements and evidence
 
 ### R1: Detect duplicate transactions
 
@@ -67,7 +99,7 @@
 - **Attempts:** 2
 - **Agent's claim:** complete. "Restored the skipped test and the original addTransaction. findDuplicates is now a separate, read-only function that ignores case and spacing."
 - **Files:** `src/duplicates.js`, `tests/duplicates.test.js`
-- **Commits:** `de339918`
+- **Commits:** `c2357e06`
 - **Remaining risk:** Near-duplicates (same purchase on different dates) are not detected.
 - **Evidence (most recent):**
   - PASS `node --test tests/duplicates.test.js`: Duplicate detection tests: 3 passed, 0 failed ([log](evidence/R1-a2-R1.V1.log))
@@ -90,7 +122,7 @@
 - **Attempts:** 2
 - **Agent's claim:** complete. "Switched the check to Number.isFinite so Infinity and -Infinity are rejected as well as NaN."
 - **Files:** `src/transactions.js`, `tests/validation.test.js`
-- **Commits:** `262b19bb`
+- **Commits:** `7444818f`
 - **Remaining risk:** Numeric strings are still rejected rather than converted.
 - **Evidence (most recent):**
   - FAIL `node --test tests/validation.test.js`: Amount validation tests: 1 passed, 2 failed ([log](evidence/R2-a1-R2.V1.log))
@@ -116,7 +148,7 @@
 - **Attempts:** 2
 - **Agent's claim:** complete. "Fields containing line breaks are now quoted, with a test for it."
 - **Files:** `src/export.js`, `tests/export.test.js`
-- **Commits:** `7496c840`, `fd148074`
+- **Commits:** `e394ad8f`, `aa9fc312`
 - **Remaining risk:** No streaming; very large ledgers are built in memory.
 - **Evidence (most recent):**
   - PASS `node --test tests/export.test.js`: CSV export tests: 3 passed, 0 failed ([log](evidence/R3-a1-R3.V1.log))
@@ -187,10 +219,10 @@ Round 2 (simulated reviewer):
 
 ## Checkpoints
 
-- `de339918` Implement R1: Detect duplicate transactions
-- `262b19bb` Implement R2: Reject amounts that are not finite numbers
-- `7496c840` Implement R3: Export the ledger as CSV
-- `fd148074` Correct R3: Export the ledger as CSV
+- `c2357e06` Implement R1: Detect duplicate transactions
+- `7444818f` Implement R2: Reject amounts that are not finite numbers
+- `e394ad8f` Implement R3: Export the ledger as CSV
+- `aa9fc312` Correct R3: Export the ledger as CSV
 
 ## Reproduce the verification
 
@@ -204,7 +236,7 @@ node --test tests/export.test.js
 
 ## Your checkout
 
-Branch main, commit 8bf4910b, and 0 uncommitted files are exactly as they were when the session started.
+Branch main, commit 2b7769df, and 0 uncommitted files are exactly as they were when the session started.
 
 ## Notes from planning
 
@@ -217,4 +249,6 @@ Branch main, commit 8bf4910b, and 0 uncommitted files are exactly as they were w
 - The worktree isolates your files from the session; it is not a security sandbox for the commands that were run.
 
 ---
-Generated by CodeByMorning 0.1.0 on 2026-01-01 06:31. Every figure above comes from recorded session state in `.codebymorning/sessions/20260101-063000-demo`.
+Generated by CodeByMorning 0.1.0 on 2026-01-01 06:30. Every figure above comes from recorded session state in `.codebymorning/sessions/20260101-063000-demo`.
+
+Built by Aravind Marri · [GitHub](https://github.com/aravindmarri) · [Technical Blog](https://blogs.aravindmarri.com) · [CodeByMorning](https://github.com/aravindmarri/CodeByMorning)

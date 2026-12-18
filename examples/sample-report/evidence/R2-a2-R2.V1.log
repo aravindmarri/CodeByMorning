@@ -1,0 +1,16 @@
+$ node --test tests/validation.test.js
+# cwd: <sample-project>\.codebymorning\worktrees\20260101-063000-demo
+# exit: 0
+# duration: 237ms
+
+✔ rejects NaN (0.979ms)
+✔ rejects Infinity (0.1265ms)
+✔ rejects negative Infinity (0.2533ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 110.4439

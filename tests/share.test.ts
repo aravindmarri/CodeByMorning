@@ -116,6 +116,17 @@ function sensitiveModel(): ReportModel {
     handledFindings: [{ ...finding('reverted'), rule: `custom rule with ${EMAIL}`, source: 'review' }],
     criticalIssues: 1,
     rejectedClaims: 1,
+    rejectedAttempts: [
+      {
+        requirementId: 'hidden-req-id',
+        requirementTitle: `Bill ${EMAIL}`,
+        attempt: 1,
+        claim: PRIVATE_CODE,
+        outcome: 'verification_failed',
+        caughtBy: [{ kind: 'evidence', summary: `failed on ${HOST}`, command: `pytest ${POSIX_HOME}`, logFile: 'evidence/hidden.log' }],
+        finalStatus: 'verified',
+      },
+    ],
     attemptsTotal: 4,
     reviews: [
       {

@@ -39,6 +39,54 @@ function verdictFor(session, ledger, criticalIssues) {
     }
     return { label: 'NEEDS ATTENTION', tone: 'warn', sentence: `${ledger.verified} of ${ledger.total} requirements are verified. The rest need you.` };
 }
+const REJECTED = new Set(['verification_failed', 'integrity_rejected', 'no_changes', 'stuck']);
+/**
+ * Pairs every rejected "complete" claim with what caught it: failing evidence and non-informational
+ * findings recorded for that requirement between the attempt's start and end. Nothing is inferred
+ * beyond those recorded timestamps.
+ */
+function rejectedAttemptsOf(session) {
+    const out = [];
+    for (const a of session.attempts) {
+        if (a.claim !== 'complete' || !a.outcome || !REJECTED.has(a.outcome))
+            continue;
+        const req = session.requirements.find((r) => r.id === a.requirementId);
+        const start = Date.parse(a.startedAt);
+        const end = a.endedAt ? Date.parse(a.endedAt) : Number.POSITIVE_INFINITY;
+        const within = (at) => {
+            const t = Date.parse(at);
+            return t >= start && t <= end;
+        };
+        const caughtBy = [];
+        for (const f of session.findings) {
+            if (f.requirementId !== a.requirementId || f.severity === 'info' || !within(f.at))
+                continue;
+            caughtBy.push({ kind: 'finding', summary: redact(f.message), rule: f.rule, ...(f.detail ? { detail: redact(f.detail) } : {}) });
+        }
+        for (const e of req?.evidence ?? []) {
+            if (e.passed || !within(e.at))
+                continue;
+            caughtBy.push({ kind: 'evidence', summary: redact(e.summary), ...(e.command ? { command: redact(e.command) } : {}), ...(e.logFile ? { logFile: e.logFile } : {}) });
+        }
+        out.push({
+            requirementId: a.requirementId,
+            requirementTitle: req?.title ?? a.requirementId,
+            attempt: a.number,
+            claim: redact(a.summary ?? 'The agent reported the requirement complete.'),
+            outcome: a.outcome,
+            caughtBy,
+            finalStatus: req?.status ?? 'pending',
+        });
+    }
+    return out;
+}
+/** Why the engine refused a claim, in words. */
+export const REJECTION_LABEL = {
+    verification_failed: 'Verification failed',
+    integrity_rejected: 'Integrity check failed',
+    no_changes: 'No changes were made',
+    stuck: 'Same failure repeated',
+};
 export async function buildReport(session, reportDir) {
     const ledger = summarize(session.requirements);
     const openFindings = session.findings.filter((f) => f.resolution === 'open' && f.severity !== 'info');
@@ -96,7 +144,8 @@ export async function buildReport(session, reportDir) {
         preExistingFailures: measuredAfter ? afterFailed.filter((n) => beforeFailed.has(n)) : [...beforeFailed],
         newFailures: afterFailed.filter((n) => !beforeFailed.has(n)),
     };
-    const rejectedClaims = session.attempts.filter((a) => a.claim === 'complete' && (a.outcome === 'verification_failed' || a.outcome === 'integrity_rejected' || a.outcome === 'no_changes' || a.outcome === 'stuck')).length;
+    const rejectedAttempts = rejectedAttemptsOf(session);
+    const rejectedClaims = rejectedAttempts.length;
     const decisions = [];
     for (const req of session.requirements) {
         if (req.status === 'blocked')
@@ -212,6 +261,7 @@ export async function buildReport(session, reportDir) {
         handledFindings,
         criticalIssues,
         rejectedClaims,
+        rejectedAttempts,
         attemptsTotal: session.attempts.filter((a) => a.outcome !== 'interrupted').length,
         reviews: session.reviews,
         reviewRan,

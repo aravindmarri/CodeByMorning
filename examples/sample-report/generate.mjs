@@ -12,6 +12,8 @@
 //   - the session id becomes 20260101-063000-demo, and the branch name ends in -demo
 //   - the temporary project folder becomes <sample-project> in the evidence logs
 //   - evidence links point at ./evidence/ instead of ../evidence/
+// It also turns on the creator credit in the footer (off in every report `cbm` writes), with the
+// logo read from assets/branding/ and inlined, so the page still makes no network requests.
 
 process.env.TZ = 'UTC';
 
@@ -37,6 +39,16 @@ const { renderHtml } = await import(dist('report/html.js'));
 const { renderMarkdown } = await import(dist('report/markdown.js'));
 const { buildShareReport } = await import(dist('report/share.js'));
 const { SessionStore } = await import(dist('core/session.js'));
+
+const CREATOR = {
+  name: 'Aravind Marri',
+  logoSvg: readFileSync(join(ROOT, 'assets', 'branding', 'aravind-marri-logo.svg'), 'utf8'),
+  links: [
+    { label: 'GitHub', href: 'https://github.com/aravindmarri' },
+    { label: 'Technical Blog', href: 'https://blogs.aravindmarri.com' },
+    { label: 'CodeByMorning', href: 'https://github.com/aravindmarri/CodeByMorning' },
+  ],
+};
 
 const work = mkdtempSync(join(tmpdir(), 'cbm-sample-'));
 const project = join(work, 'ledger-lite');
@@ -85,8 +97,8 @@ try {
   };
   const sample = scrubAll(model);
 
-  const html = renderHtml(sample).replace(/href="\.\.\/evidence\//g, 'href="evidence/');
-  const markdown = renderMarkdown(sample).replace(/\]\(\.\.\/evidence\//g, '](evidence/');
+  const html = renderHtml(sample, { creator: CREATOR }).replace(/href="\.\.\/evidence\//g, 'href="evidence/');
+  const markdown = renderMarkdown(sample, { creator: CREATOR }).replace(/\]\(\.\.\/evidence\//g, '](evidence/');
   const share = `${JSON.stringify(buildShareReport(sample), null, 2)}\n`;
 
   for (const name of ['report.html', 'report.md', 'report.share.json', 'evidence']) rmSync(join(HERE, name), { recursive: true, force: true });
@@ -108,7 +120,10 @@ try {
   if (user.length >= 4) markers.push(user);
   const files = ['report.html', 'report.md', 'report.share.json', ...[...linked].map((n) => join('evidence', n))];
   for (const file of files) {
-    const text = readFileSync(join(HERE, file), 'utf8').toLowerCase();
+    // The creator credit is intended public text; it is left out before looking for machine-specific values.
+    let text = readFileSync(join(HERE, file), 'utf8').replace(/data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+/g, '');
+    for (const value of [CREATOR.name, ...CREATOR.links.map((l) => l.href)]) text = text.split(value).join('');
+    text = text.toLowerCase();
     for (const marker of markers) {
       if (marker && text.includes(marker.toLowerCase())) throw new Error(`${file} still contains a machine-specific value`);
     }

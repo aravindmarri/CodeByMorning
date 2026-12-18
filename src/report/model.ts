@@ -26,6 +26,30 @@ export interface RequirementDiff {
   truncated: boolean;
 }
 
+/** One check that caught a rejected "done" claim: failing evidence or an integrity finding recorded during that attempt. */
+export interface RejectionCause {
+  kind: 'evidence' | 'finding';
+  summary: string;
+  command?: string;
+  /** Relative to the session directory, as recorded. */
+  logFile?: string;
+  rule?: string;
+  detail?: string;
+}
+
+/** An attempt where the agent reported the requirement complete and the engine's evidence said otherwise. */
+export interface RejectedAttempt {
+  requirementId: string;
+  requirementTitle: string;
+  attempt: number;
+  /** What the agent said it had done, as it reported it. */
+  claim: string;
+  outcome: 'verification_failed' | 'integrity_rejected' | 'no_changes' | 'stuck';
+  caughtBy: RejectionCause[];
+  /** The requirement's status when the report was written. */
+  finalStatus: Requirement['status'];
+}
+
 /** Everything a report shows. Every number here is computed from recorded session state. */
 export interface ReportModel {
   generatedAt: string;
@@ -74,6 +98,8 @@ export interface ReportModel {
   criticalIssues: number;
   /** Attempts where the agent said "complete" and the engine's evidence said otherwise. */
   rejectedClaims: number;
+  /** The same attempts, each with the requirement, the claim and the recorded checks that caught it. */
+  rejectedAttempts: RejectedAttempt[];
   attemptsTotal: number;
   reviews: ReviewRecord[];
   reviewRan: boolean;
@@ -116,6 +142,54 @@ function verdictFor(session: Session, ledger: LedgerSummary, criticalIssues: num
   }
   return { label: 'NEEDS ATTENTION', tone: 'warn', sentence: `${ledger.verified} of ${ledger.total} requirements are verified. The rest need you.` };
 }
+
+const REJECTED = new Set(['verification_failed', 'integrity_rejected', 'no_changes', 'stuck']);
+
+/**
+ * Pairs every rejected "complete" claim with what caught it: failing evidence and non-informational
+ * findings recorded for that requirement between the attempt's start and end. Nothing is inferred
+ * beyond those recorded timestamps.
+ */
+function rejectedAttemptsOf(session: Session): RejectedAttempt[] {
+  const out: RejectedAttempt[] = [];
+  for (const a of session.attempts) {
+    if (a.claim !== 'complete' || !a.outcome || !REJECTED.has(a.outcome)) continue;
+    const req = session.requirements.find((r) => r.id === a.requirementId);
+    const start = Date.parse(a.startedAt);
+    const end = a.endedAt ? Date.parse(a.endedAt) : Number.POSITIVE_INFINITY;
+    const within = (at: string) => {
+      const t = Date.parse(at);
+      return t >= start && t <= end;
+    };
+    const caughtBy: RejectionCause[] = [];
+    for (const f of session.findings) {
+      if (f.requirementId !== a.requirementId || f.severity === 'info' || !within(f.at)) continue;
+      caughtBy.push({ kind: 'finding', summary: redact(f.message), rule: f.rule, ...(f.detail ? { detail: redact(f.detail) } : {}) });
+    }
+    for (const e of req?.evidence ?? []) {
+      if (e.passed || !within(e.at)) continue;
+      caughtBy.push({ kind: 'evidence', summary: redact(e.summary), ...(e.command ? { command: redact(e.command) } : {}), ...(e.logFile ? { logFile: e.logFile } : {}) });
+    }
+    out.push({
+      requirementId: a.requirementId,
+      requirementTitle: req?.title ?? a.requirementId,
+      attempt: a.number,
+      claim: redact(a.summary ?? 'The agent reported the requirement complete.'),
+      outcome: a.outcome as RejectedAttempt['outcome'],
+      caughtBy,
+      finalStatus: req?.status ?? 'pending',
+    });
+  }
+  return out;
+}
+
+/** Why the engine refused a claim, in words. */
+export const REJECTION_LABEL: Record<RejectedAttempt['outcome'], string> = {
+  verification_failed: 'Verification failed',
+  integrity_rejected: 'Integrity check failed',
+  no_changes: 'No changes were made',
+  stuck: 'Same failure repeated',
+};
 
 export async function buildReport(session: Session, reportDir: string): Promise<ReportModel> {
   const ledger = summarize(session.requirements);
@@ -175,9 +249,8 @@ export async function buildReport(session: Session, reportDir: string): Promise<
     newFailures: afterFailed.filter((n) => !beforeFailed.has(n)),
   };
 
-  const rejectedClaims = session.attempts.filter(
-    (a) => a.claim === 'complete' && (a.outcome === 'verification_failed' || a.outcome === 'integrity_rejected' || a.outcome === 'no_changes' || a.outcome === 'stuck'),
-  ).length;
+  const rejectedAttempts = rejectedAttemptsOf(session);
+  const rejectedClaims = rejectedAttempts.length;
 
   const decisions: string[] = [];
   for (const req of session.requirements) {
@@ -285,6 +358,7 @@ export async function buildReport(session: Session, reportDir: string): Promise<
     handledFindings,
     criticalIssues,
     rejectedClaims,
+    rejectedAttempts,
     attemptsTotal: session.attempts.filter((a) => a.outcome !== 'interrupted').length,
     reviews: session.reviews,
     reviewRan,
