@@ -41,18 +41,29 @@ export function resolveWindowsCommand(name, env = process.env) {
         if (!existsSync(join(dir, `${name}.cmd`)))
             continue;
         const shim = readShim(join(dir, `${name}.cmd`));
-        const target = shim ? join(dir, shim) : undefined;
+        const target = shim ? join(dir, ...shim) : undefined;
         if (!target || !existsSync(target))
             return undefined;
         return extname(target).toLowerCase() === '.exe' ? { command: target, prefix: [] } : { command: process.execPath, prefix: [target] };
     }
     return undefined;
 }
-/** The script or program an npm `.cmd` wrapper starts, relative to the wrapper's own directory. */
-function readShim(file) {
+/**
+ * The script or program an npm `.cmd` wrapper starts, as path segments relative to the wrapper's own
+ * directory. The wrapper is always written with Windows separators; splitting it into segments lets the
+ * caller join them natively, so the result is the same file whichever platform reads the wrapper.
+ */
+export function readShim(file) {
     try {
-        const match = /"%(?:~dp0|dp0%)\\?([^"%]+?\.(?:c?js|mjs|exe))"/i.exec(readFileSync(file, 'utf8'));
-        return match?.[1];
+        // npm wrappers also name "%dp0%\\node.exe" as the interpreter to prefer; the program is the last path.
+        const targets = [...readFileSync(file, 'utf8').matchAll(/"%(?:~dp0|dp0%)\\?([^"%]+?\.(?:c?js|mjs|exe))"/gi)].map((match) => match[1] ?? '').filter((target) => !/^node\.exe$/i.test(target));
+        const target = targets.at(-1);
+        if (!target)
+            return undefined;
+        const segments = target.split(/[\\/]+/).filter((segment) => segment !== '' && segment !== '.');
+        if (segments.length === 0 || segments.some((segment) => segment.includes(':')))
+            return undefined;
+        return segments;
     }
     catch {
         return undefined;
