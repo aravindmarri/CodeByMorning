@@ -1,0 +1,25 @@
+$ npm test
+# cwd: <worktree>
+# exit: 0
+# duration: 1079ms
+
+
+> expense-export@1.0.0 test
+> node --test
+
+✔ writes a header and one line per row (4.9687ms)
+✔ writes a missing value as an empty field (0.365ms)
+✔ an empty list is just the header (0.272ms)
+✔ quotes a field that contains a comma (0.3164ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.3415ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.3228ms)
+✔ quoting applies to every column, not only description (0.231ms)
+✔ every value reads back exactly with an RFC 4180 parser (1.6525ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 233.226

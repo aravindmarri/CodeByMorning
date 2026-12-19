@@ -1,0 +1,149 @@
+{
+  "trial": "codebymorning-live-trial",
+  "simulated": false,
+  "startedAt": "2026-12-19T00:46:41.017Z",
+  "request": {
+    "source": "examples/live-trial/request.txt",
+    "characters": 521,
+    "sha256": "ec172763737552b5"
+  },
+  "timeBudget": "20m",
+  "claudeVersion": "2.1.332 (Claude Code)",
+  "codebymorning": {
+    "version": "0.1.0",
+    "gitSha": "f5d912a054f3cc8837900a3505b437f8aa9909fc",
+    "uncommittedChanges": false
+  },
+  "environment": {
+    "os": "win32 10.0.26300 x64",
+    "node": "v24.22.3"
+  },
+  "baseline": {
+    "projectTests": {
+      "passed": true
+    },
+    "acceptance": {
+      "passed": false,
+      "tests": 5,
+      "pass": 1,
+      "fail": 4
+    }
+  },
+  "doctor": {
+    "exitCode": 0,
+    "items": [
+      {
+        "label": "Node.js",
+        "level": "ok"
+      },
+      {
+        "label": "Git",
+        "level": "ok"
+      },
+      {
+        "label": "Repository",
+        "level": "ok"
+      },
+      {
+        "label": "Working tree",
+        "level": "ok"
+      },
+      {
+        "label": "Configuration",
+        "level": "ok"
+      },
+      {
+        "label": "Protected paths",
+        "level": "info"
+      },
+      {
+        "label": "Allowed paths",
+        "level": "info"
+      },
+      {
+        "label": "Stack",
+        "level": "ok"
+      },
+      {
+        "label": "Checks",
+        "level": "ok"
+      },
+      {
+        "label": "AI assistant",
+        "level": "ok"
+      },
+      {
+        "label": "Sign-in",
+        "level": "ok"
+      },
+      {
+        "label": "Billing",
+        "level": "ok"
+      },
+      {
+        "label": "GitHub CLI",
+        "level": "ok"
+      },
+      {
+        "label": "While you are away",
+        "level": "info"
+      }
+    ]
+  },
+  "session": {
+    "exitCode": 0,
+    "killedAfterTimeout": false,
+    "wallClockSeconds": 182,
+    "status": "completed",
+    "state": "finished",
+    "pauseReason": null,
+    "activeMinutes": 3,
+    "ledger": {
+      "total": 3,
+      "verified": 0,
+      "partiallyVerified": 3,
+      "implemented": 0,
+      "blocked": 0,
+      "failed": 0,
+      "deferred": 0,
+      "pending": 0
+    },
+    "requirements": [
+      {
+        "id": "R1",
+        "status": "partially_verified",
+        "attempts": 1
+      },
+      {
+        "id": "R2",
+        "status": "partially_verified",
+        "attempts": 1
+      },
+      {
+        "id": "R3",
+        "status": "partially_verified",
+        "attempts": 1
+      }
+    ]
+  },
+  "changedFiles": ["src/export.js", "tests/export.test.js"],
+  "result": {
+    "projectTests": {
+      "passed": true
+    },
+    "acceptance": {
+      "passed": true,
+      "tests": 5,
+      "pass": 5,
+      "fail": 0
+    }
+  },
+  "originalUntouched": {
+    "fixtureSourceUnchanged": true,
+    "trialCheckoutHeadUnchanged": true,
+    "trialCheckoutStillOnMain": true,
+    "trialCheckoutClean": true
+  },
+  "outcome": "accepted",
+  "finishedAt": "2026-12-19T00:49:47.934Z"
+}

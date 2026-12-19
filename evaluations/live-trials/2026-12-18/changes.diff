@@ -1,0 +1,195 @@
+diff --git a/src/export.js b/src/export.js
+index 32ebb2e..2dcae6e 100644
+--- a/src/export.js
++++ b/src/export.js
+@@ -1,14 +1,25 @@
+ /** The columns of an expense export, in order. */
+ export const COLUMNS = ['date', 'description', 'amount'];
+ 
++/**
++ * Escape one CSV field per RFC 4180: if the text contains a comma, double quote,
++ * line feed or carriage return, wrap it in double quotes and double each inner quote.
++ */
++function escapeField(text) {
++  if (/[",\n\r]/.test(text)) {
++    return `"${text.replace(/"/g, '""')}"`;
++  }
++  return text;
++}
++
+ /**
+  * Turn expense rows into CSV text for spreadsheet import: a header line, then one line per row.
+- * A missing value is written as an empty field.
++ * A missing value is written as an empty field. Fields are quoted per RFC 4180 when needed.
+  */
+ export function toCsv(rows) {
+   const lines = [COLUMNS.join(',')];
+   for (const row of rows) {
+-    lines.push(COLUMNS.map((column) => String(row[column] ?? '')).join(','));
++    lines.push(COLUMNS.map((column) => escapeField(String(row[column] ?? ''))).join(','));
+   }
+   return `${lines.join('\n')}\n`;
+ }
+diff --git a/tests/export.test.js b/tests/export.test.js
+index ede3f41..a3f1c51 100644
+--- a/tests/export.test.js
++++ b/tests/export.test.js
+@@ -17,3 +17,158 @@ test('writes a missing value as an empty field', () => {
+ test('an empty list is just the header', () => {
+   assert.equal(toCsv([]), 'date,description,amount\n');
+ });
++
++/** Minimal RFC 4180 parser used to check that toCsv output reads back exactly. */
++function parseCsv(text) {
++  const records = [];
++  let record = [];
++  let field = '';
++  let inQuotes = false;
++  let i = 0;
++  while (i < text.length) {
++    const ch = text[i];
++    if (inQuotes) {
++      if (ch === '"') {
++        if (text[i + 1] === '"') {
++          field += '"';
++          i += 2;
++          continue;
++        }
++        inQuotes = false;
++        i += 1;
++        continue;
++      }
++      field += ch;
++      i += 1;
++      continue;
++    }
++    if (ch === '"') {
++      assert.equal(field, '', 'a quote may only open a field');
++      inQuotes = true;
++      i += 1;
++    } else if (ch === ',') {
++      record.push(field);
++      field = '';
++      i += 1;
++    } else if (ch === '\n' || ch === '\r') {
++      record.push(field);
++      records.push(record);
++      record = [];
++      field = '';
++      i += ch === '\r' && text[i + 1] === '\n' ? 2 : 1;
++    } else {
++      field += ch;
++      i += 1;
++    }
++  }
++  assert.equal(inQuotes, false, 'unterminated quoted field');
++  if (field !== '' || record.length > 0) {
++    record.push(field);
++    records.push(record);
++  }
++  return records;
++}
++
++test('quotes a field that contains a comma', () => {
++  const csv = toCsv([{ date: '2026-01-05', description: 'Lunch, team', amount: 20 }]);
++  assert.equal(csv, 'date,description,amount\n2026-01-05,"Lunch, team",20\n');
++});
++
++test('quotes a field that contains a double quote and doubles the inner quotes', () => {
++  const csv = toCsv([{ date: '2026-01-06', description: 'He said "hi"', amount: 5 }]);
++  assert.equal(csv, 'date,description,amount\n2026-01-06,"He said ""hi""",5\n');
++});
++
++test('quotes a field that contains a line break and keeps the break as is', () => {
++  const csv = toCsv([
++    { date: '2026-01-07', description: 'a\nb', amount: 1 },
++    { date: '2026-01-08', description: 'c\rd', amount: 2 },
++    { date: '2026-01-09', description: 'e\r\nf', amount: 3 },
++  ]);
++  assert.equal(
++    csv,
++    'date,description,amount\n2026-01-07,"a\nb",1\n2026-01-08,"c\rd",2\n2026-01-09,"e\r\nf",3\n',
++  );
++});
++
++test('quotes a field mixing comma, double quote and CRLF between plain rows', () => {
++  const csv = toCsv([
++    { date: '2026-01-13', description: 'Plain', amount: 1 },
++    { date: '2026-01-14', description: 'Hotel, "Grand"\r\nroom 2', amount: 99 },
++    { date: '2026-01-15', description: 'Plain again', amount: 2 },
++  ]);
++  assert.equal(
++    csv,
++    'date,description,amount\n' +
++      '2026-01-13,Plain,1\n' +
++      '2026-01-14,"Hotel, ""Grand""\r\nroom 2",99\n' +
++      '2026-01-15,Plain again,2\n',
++  );
++  assert.deepEqual(parseCsv(csv).slice(1), [
++    ['2026-01-13', 'Plain', '1'],
++    ['2026-01-14', 'Hotel, "Grand"\r\nroom 2', '99'],
++    ['2026-01-15', 'Plain again', '2'],
++  ]);
++});
++
++test('quoting applies to every column, not only description', () => {
++  const csv = toCsv([{ date: '5 Jan, 2026', description: 'x', amount: '1,5' }]);
++  assert.equal(csv, 'date,description,amount\n"5 Jan, 2026",x,"1,5"\n');
++});
++
++test('every value reads back exactly with an RFC 4180 parser', () => {
++  const rows = [
++    { date: '2026-01-02', description: 'Coffee', amount: 3.5 },
++    { date: '2026-01-05', description: 'Lunch, team', amount: 20 },
++    { date: '2026-01-06', description: 'He said "hi"', amount: 5 },
++    { date: '2026-01-07', description: 'line1\nline2', amount: 1 },
++    { date: '2026-01-08', description: 'cr\rhere', amount: 2 },
++    { date: '2026-01-09', description: 'crlf\r\nhere', amount: 3 },
++    { date: '"q",d', description: ',"\r\n,""', amount: '\n' },
++    { date: '2026-01-10', amount: null },
++    { date: '2026-01-11', description: '', amount: 0 },
++  ];
++  const records = parseCsv(toCsv(rows));
++  assert.deepEqual(records[0], ['date', 'description', 'amount']);
++  assert.equal(records.length, rows.length + 1);
++  rows.forEach((row, index) => {
++    const record = records[index + 1];
++    assert.equal(record.length, 3);
++    assert.deepEqual(record, [
++      String(row.date ?? ''),
++      String(row.description ?? ''),
++      String(row.amount ?? ''),
++    ]);
++  });
++});
++
++test('keeps the exported contract: toCsv(rows) and COLUMNS', async () => {
++  const mod = await import('../src/export.js');
++  assert.equal(typeof mod.toCsv, 'function');
++  assert.equal(mod.toCsv.name, 'toCsv');
++  assert.equal(mod.toCsv.length, 1);
++  assert.deepEqual(mod.COLUMNS, ['date', 'description', 'amount']);
++});
++
++test('the header is never quoted and records use LF with one trailing LF', () => {
++  const csv = toCsv([
++    { date: '2026-01-02', description: 'Coffee', amount: 3.5 },
++    { date: '2026-01-05', description: 'Lunch, team', amount: 20 },
++  ]);
++  assert.ok(csv.startsWith('date,description,amount\n'));
++  assert.ok(!csv.includes('\r'));
++  assert.ok(csv.endsWith('\n'));
++  assert.ok(!csv.endsWith('\n\n'));
++});
++
++test('the README example output is still correct', () => {
++  assert.equal(
++    toCsv([{ date: '2026-01-02', description: 'Coffee', amount: 3.5 }]),
++    'date,description,amount\n2026-01-02,Coffee,3.5\n',
++  );
++});
++
++test('simple fields with spaces and other punctuation are written unquoted', () => {
++  const csv = toCsv([{ date: '2026-01-12', description: "Bob's taxi; 50% off (tip)", amount: -7.25 }]);
++  assert.equal(csv, "date,description,amount\n2026-01-12,Bob's taxi; 50% off (tip),-7.25\n");
++});

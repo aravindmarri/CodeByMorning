@@ -37,7 +37,7 @@ CodeByMorning accepts a requirement only when tests it runs itself pass and a sc
 
 It does two things. It runs an AI coding assistant (Claude Code today) on your request in a separate git worktree, one requirement at a time, and checks every "done" before it counts. And `cbm audit` checks any branch, including one you or a colleague wrote, for the shortcuts that make work look finished. The audit needs no AI.
 
-> **Status: 0.1.0 preview.** The verification engine is tested end to end with a scripted assistant that misbehaves on purpose. A real Claude Code session has not yet completed in our testing, so treat the Claude Code integration as experimental. See [what is verified today](#what-is-verified-today).
+> **Status: 0.1.0 preview.** The verification engine is tested end to end with a scripted assistant that misbehaves on purpose. One real Claude Code session has been recorded: the result passed every outside check, but CodeByMorning verified none of its three requirements fully (all three were partially verified). Treat the Claude Code integration as experimental until more real runs are recorded. See [what is verified today](#what-is-verified-today).
 
 ## Two ways to try it in a minute
 
@@ -215,17 +215,17 @@ CodeByMorning never merges, pushes, deploys or publishes on its own, and does no
 
 | Area | Status | Evidence |
 | --- | --- | --- |
-| Engine, ledger, checkpoints, recovery, reports | Verified with a scripted assistant | Automated suite with 29 numbered failure scenarios. On 2026-12-18 [CI run 50383315140](https://github.com/aravindmarri/CodeByMorning/actions/runs/50383315140) passed on Ubuntu, Windows and macOS with Node 22, 24 and 26 for commit `f3b6f22`. Later changes are checked locally on Windows 11 with Node 24 until their CI run is recorded |
+| Engine, ledger, checkpoints, recovery, reports | Verified with a scripted assistant | Automated suite with 29 numbered failure scenarios. On 2026-12-18 [CI run 50399884057](https://github.com/aravindmarri/CodeByMorning/actions/runs/50399884057) passed on Ubuntu, Windows and macOS with Node 22, 24 and 26 for commit `f5d912a`. Later commits are checked locally until their own CI run is recorded |
 | `cbm audit` | Verified | Clean and weakened branches, uncommitted edits and missing bases are covered by automated tests |
 | JavaScript and TypeScript (node:test) | Verified | Demo and scenario suite |
 | JavaScript and TypeScript (Jest, Vitest, Mocha) | Experimental | Jest and Vitest output parsers are unit-tested; no end-to-end run yet |
 | .NET | Verified with a scripted assistant | [examples/dotnet-inventory](examples/dotnet-inventory) runs real `dotnet build` and `dotnet test` (xUnit, net10.0), also in CI |
 | Python, Go, Rust, Java, Swift | Experimental | pytest, `go test` and `cargo test` output parsers are unit-tested; no end-to-end run yet |
-| Claude Code as the assistant | Experimental | Sign-in checks, error handling and usage-limit handling are unit-tested against a fake CLI. A real session has not completed yet; [examples/live-trial](examples/live-trial) is the bounded trial we use to check it |
+| Claude Code as the assistant | Experimental, one real run | On 2026-12-18 one real session (Claude Code 2.1.332, commit `f5d912a`) fixed CSV escaping in a small project in 3 minutes. The trial accepted the result: the hidden acceptance test went from 1 of 5 to 5 of 5, all 13 project tests pass, and the original checkout was unchanged. CodeByMorning itself marked 0 of 3 requirements verified and 3 partially verified, because the plan gave each one a step only a person could confirm. Evidence: [evaluations/live-trials/2026-12-18](evaluations/live-trials/2026-12-18/README.md). Sign-in, error and usage-limit handling are also unit-tested against a fake CLI |
 | Claude Code plugin | Experimental | Passes `claude plugin validate`; installed from the GitHub marketplace source into a clean configuration |
 | Other assistants | Planned | See [docs/providers.md](docs/providers.md) |
 
-The rejected claims, reverted files, pauses, recovery and review rounds were all exercised with the scripted assistant. None has been observed with a real model yet. The full matrix is in [docs/compatibility.md](docs/compatibility.md); method and results in [evaluations/](evaluations/README.md).
+Rejected claims, reverted files, pauses, recovery and review rounds were exercised with the scripted assistant. The one real run had none of these: the model's claims all held, and the independent review approved each requirement. A trial that is *accepted* means its outside checks passed; it does not mean CodeByMorning marked the requirements *verified*, and the two are always reported separately. The full matrix is in [docs/compatibility.md](docs/compatibility.md); method and results in [evaluations/](evaluations/README.md).
 
 ## What it is not
 

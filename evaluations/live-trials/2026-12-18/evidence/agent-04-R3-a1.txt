@@ -1,0 +1,4 @@
+# exit 0
+# Agent answer only. Claude Code's session id, usage, cost and account fields were removed before publishing.
+
+{"claim":"complete","summary":"The R1 commit had already put tests in tests/export.test.js for a comma, for doubled double quotes and for line breaks (\\n, \\r, \\r\\n), plus a check that reads the output back with an RFC 4180 parser. Each one compares the exact CSV string, and against the original unquoted toCsv the output would not match. I added one test, 'quotes a field mixing comma, double quote and CRLF between plain rows': it puts all three characters in one description between two plain rows, compares the exact CSV string (so it also checks the \\n record separators) and checks that the values read back unchanged. I did not run the new tests against the original src/export.js; the 'fail before R1' part comes from reading that file's code. Both node --test tests/export.test.js and npm test pass all 13 tests."}
