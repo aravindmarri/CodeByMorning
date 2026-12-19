@@ -23,7 +23,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
-    "@types/node": "22.10.2",
+    "@types/node": "22.20.8",
     "typescript": "5.7.2"
   }
 }
