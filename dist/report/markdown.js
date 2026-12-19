@@ -1,5 +1,5 @@
 import { formatClock, formatDuration } from '../util/time.js';
-import { STATUS_LABEL } from './model.js';
+import { REJECTION_LABEL, STATUS_LABEL } from './model.js';
 const cell = (text) => String(text).replace(/\|/g, '\\|').replace(/\n/g, ' ');
 /**
  * Text that came from an agent, a test runner or a file name is data, not markup: characters that
@@ -43,8 +43,26 @@ function escapedForMarkdown(model) {
         notes: model.notes.map(inlineMarkdown),
         files: model.files.map((f) => ({ ...f, path: inlineCode(f.path) })),
         commits: model.commits.map((c) => ({ ...c, subject: inlineMarkdown(c.subject) })),
+        rejectedAttempts: model.rejectedAttempts.map((a) => ({
+            ...a,
+            requirementTitle: inlineMarkdown(a.requirementTitle),
+            claim: inlineMarkdown(a.claim),
+            caughtBy: a.caughtBy.map((c) => ({
+                ...c,
+                summary: inlineMarkdown(c.summary),
+                ...(c.command !== undefined ? { command: inlineCode(c.command) } : {}),
+                ...(c.detail !== undefined ? { detail: inlineCode(c.detail) } : {}),
+                ...(c.rule !== undefined ? { rule: inlineCode(c.rule) } : {}),
+            })),
+        })),
     };
 }
+/** The anchor GitHub gives a "### R1: Title" heading. */
+const slug = (text) => text
+    .toLowerCase()
+    .replace(/\\/g, '')
+    .replace(/[^\w\- ]/g, '')
+    .replace(/ /g, '-');
 function table(headers, rows) {
     return [`| ${headers.join(' | ')} |`, `| ${headers.map(() => '---').join(' | ')} |`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)];
 }
@@ -69,14 +87,44 @@ function summaryRows(model) {
     rows.push(['Files changed', model.files.length], ['Lines', `+${model.linesAdded} / -${model.linesDeleted}`], ['False "done" claims caught', model.rejectedClaims], ['Critical issues', model.criticalIssues]);
     return rows;
 }
-export function renderMarkdown(report) {
+export function renderMarkdown(report, options = {}) {
     const model = escapedForMarkdown(report);
     const out = [];
     out.push(`# Morning report: ${model.repoName}`, '');
     out.push(`**${model.verdict.label}.** ${model.verdict.sentence}`, '');
     if (model.provider.simulated)
         out.push('> The agent in this session was **simulated** (scripted edits). Verification, git operations and this report are real.', '');
-    out.push('## Original request', '', ...model.request.split('\n').map((l) => `> ${l}`), '');
+    const L = model.ledger;
+    out.push(`**${L.verified}/${L.total} verified** · **${model.rejectedClaims} false "done" claim${model.rejectedClaims === 1 ? '' : 's'} caught** · **${L.blocked} blocked**${L.failed ? ` · **${L.failed} failed**` : ''} · **${model.decisions.length} need${model.decisions.length === 1 ? 's' : ''} your attention**`, '');
+    if (model.nextActions.length > 0) {
+        out.push('## Next actions', '', ...model.nextActions.map((a, i) => `${i + 1}. ${a}`), '');
+    }
+    out.push('## What was requested', '', ...model.request.split('\n').map((l) => `> ${l}`), '');
+    if (model.requirements.length > 0) {
+        out.push('## Outcome by requirement', '', ...table(['Requirement', 'Status', 'Why'], model.requirements.map((r) => [`[${r.id}](#${r.id.toLowerCase()}-${slug(r.title)}) ${r.title}`, STATUS_LABEL[r.status], r.history[r.history.length - 1]?.reason ?? ''])), '');
+    }
+    if (model.rejectedAttempts.length > 0) {
+        out.push('## Claims rejected', '', 'The agent reported each of these attempts as complete. The engine ran the checks itself, found otherwise, and did not accept the work.', '');
+        for (const a of model.rejectedAttempts) {
+            out.push(`### Rejected: ${a.requirementId} attempt ${a.attempt}, ${REJECTION_LABEL[a.outcome].toLowerCase()}`, '');
+            out.push(`- **Requirement:** ${a.requirementId}: ${a.requirementTitle}`);
+            out.push(`- **Agent claimed:** "${a.claim}"`);
+            if (a.caughtBy.length === 0)
+                out.push(`- **Caught by:** ${REJECTION_LABEL[a.outcome]}`);
+            else {
+                out.push('- **Caught by:**');
+                for (const c of a.caughtBy) {
+                    out.push(c.kind === 'finding'
+                        ? `  - INTEGRITY ${c.summary}${c.rule ? ` (\`${c.rule}\`)` : ''}${c.detail ? `: \`${c.detail}\`` : ''}`
+                        : `  - FAIL ${c.command ? `\`${c.command}\`: ` : ''}${c.summary}${c.logFile ? ` ([log](../${c.logFile}))` : ''}`);
+                }
+            }
+            out.push(`- **Afterwards:** ${STATUS_LABEL[a.finalStatus]}`, '');
+        }
+    }
+    if (model.decisions.length > 0) {
+        out.push('## Needs your attention', '', ...model.decisions.map((d) => `- ${d}`), '');
+    }
     out.push('## Summary', '', ...table(['Measure', 'Value'], summaryRows(model)), '');
     out.push(...table(['Session', 'Value'], [
         ['Session id', model.sessionId],
@@ -87,13 +135,7 @@ export function renderMarkdown(report) {
         ['Base', `\`${model.baseBranch}\` at \`${model.baseCommit.slice(0, 8)}\``],
         ['Agent', `${model.provider.name}${model.provider.simulated ? ' (simulated)' : ''}`],
     ]), '');
-    if (model.nextActions.length > 0) {
-        out.push('## Recommended next actions', '', ...model.nextActions.map((a, i) => `${i + 1}. ${a}`), '');
-    }
-    if (model.decisions.length > 0) {
-        out.push('## Needs your decision', '', ...model.decisions.map((d) => `- ${d}`), '');
-    }
-    out.push('## Requirements', '');
+    out.push('## Requirements and evidence', '');
     for (const r of model.requirements) {
         out.push(`### ${r.id}: ${r.title}`, '');
         out.push(`- **Status:** ${STATUS_LABEL[r.status]}`);
@@ -165,6 +207,10 @@ export function renderMarkdown(report) {
         out.push('## Notes from planning', '', ...model.notes.map((n) => `- ${n}`), '');
     out.push('## Known limitations', '', ...model.limitations.map((l) => `- ${l}`), '');
     out.push('---', `Generated by CodeByMorning ${model.toolVersion} on ${formatClock(model.generatedAt)}. Every figure above comes from recorded session state in \`.codebymorning/sessions/${model.sessionId}\`.`, '');
+    if (options.creator) {
+        const links = options.creator.links.filter((l) => /^https:\/\/[\w.-]+(?:\/[\w./%-]*)?$/.test(l.href)).map((l) => `[${inlineMarkdown(l.label)}](${l.href})`);
+        out.push(`Built by ${inlineMarkdown(options.creator.name)}${links.length ? ` · ${links.join(' · ')}` : ''}`, '');
+    }
     return out.join('\n');
 }
 /** A pull request description that states plainly what was and was not verified. */

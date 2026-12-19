@@ -8,7 +8,20 @@ import { extractJsonObject } from '../util/json.js';
 import { type RunResult, run, runShell } from '../util/proc.js';
 import { plainLine, redact } from '../util/redact.js';
 import { implementPrompt, planPrompt, reviewPrompt } from './prompts.js';
-import type { ImplementInput, ImplementOutput, PlanInput, Provider, ProviderContext, ProviderFailure, ProviderHealth, ProviderResult, ReviewInput, ReviewOutput } from './types.js';
+import type {
+  AuthStatus,
+  HealthOptions,
+  ImplementInput,
+  ImplementOutput,
+  PlanInput,
+  Provider,
+  ProviderContext,
+  ProviderFailure,
+  ProviderHealth,
+  ProviderResult,
+  ReviewInput,
+  ReviewOutput,
+} from './types.js';
 
 /** Variables that would switch `claude -p` from the subscription login to metered API billing. */
 export const BILLING_ENV_VARS = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'] as const;
@@ -47,18 +60,27 @@ export function resolveWindowsCommand(name: string, env: NodeJS.ProcessEnv = pro
     if (existsSync(join(dir, `${name}.exe`))) return { command: join(dir, `${name}.exe`), prefix: [] };
     if (!existsSync(join(dir, `${name}.cmd`))) continue;
     const shim = readShim(join(dir, `${name}.cmd`));
-    const target = shim ? join(dir, shim) : undefined;
+    const target = shim ? join(dir, ...shim) : undefined;
     if (!target || !existsSync(target)) return undefined;
     return extname(target).toLowerCase() === '.exe' ? { command: target, prefix: [] } : { command: process.execPath, prefix: [target] };
   }
   return undefined;
 }
 
-/** The script or program an npm `.cmd` wrapper starts, relative to the wrapper's own directory. */
-function readShim(file: string): string | undefined {
+/**
+ * The script or program an npm `.cmd` wrapper starts, as path segments relative to the wrapper's own
+ * directory. The wrapper is always written with Windows separators; splitting it into segments lets the
+ * caller join them natively, so the result is the same file whichever platform reads the wrapper.
+ */
+export function readShim(file: string): string[] | undefined {
   try {
-    const match = /"%(?:~dp0|dp0%)\\?([^"%]+?\.(?:c?js|mjs|exe))"/i.exec(readFileSync(file, 'utf8'));
-    return match?.[1];
+    // npm wrappers also name "%dp0%\\node.exe" as the interpreter to prefer; the program is the last path.
+    const targets = [...readFileSync(file, 'utf8').matchAll(/"%(?:~dp0|dp0%)\\?([^"%]+?\.(?:c?js|mjs|exe))"/gi)].map((match) => match[1] ?? '').filter((target) => !/^node\.exe$/i.test(target));
+    const target = targets.at(-1);
+    if (!target) return undefined;
+    const segments = target.split(/[\\/]+/).filter((segment) => segment !== '' && segment !== '.');
+    if (segments.length === 0 || segments.some((segment) => segment.includes(':'))) return undefined;
+    return segments;
   } catch {
     return undefined;
   }
@@ -188,7 +210,7 @@ export function classify(result: RunResult, now: Date = new Date()): { ok: true;
       return { ok: false, kind: 'usage_limit', message: firstLine(text), ...(resetAt ? { resetAt } : {}) };
     }
     if (NOT_SIGNED_IN.test(text)) {
-      return { ok: false, kind: 'unavailable', message: `Claude Code is not signed in (${firstLine(text)}). Sign in by running "claude" and then /login, then continue with "cbm resume".` };
+      return { ok: false, kind: 'unavailable', message: `Claude Code is not signed in (${firstLine(text)}). Sign in with "claude auth login" in a terminal, then continue with "cbm resume".` };
     }
     if (RATE_LIMIT.test(text)) return { ok: false, kind: 'usage_limit', message: firstLine(text) };
     return { ok: false, kind: 'error', message: firstLine(text) || `claude exited with code ${result.exitCode}` };
@@ -215,12 +237,32 @@ export class ClaudeCodeProvider implements Provider {
 
   constructor(private readonly executable = process.env.CBM_CLAUDE_BIN ?? 'claude') {}
 
-  async health(): Promise<ProviderHealth> {
-    const result = await this.spawn(['--version'], { timeoutMs: 20_000 });
+  async health(options: HealthOptions = {}): Promise<ProviderHealth> {
+    const timeoutMs = options.timeoutMs ?? 20_000;
+    const result = await this.spawn(['--version'], { timeoutMs });
+    if (result.timedOut) {
+      return {
+        available: false,
+        detail: `Claude Code did not answer "claude --version" within ${Math.round(timeoutMs / 1000)} seconds. Run "claude --version" yourself to see what it is waiting for.`,
+      };
+    }
     if (result.spawnError || result.exitCode !== 0) {
       return { available: false, detail: 'Claude Code was not found on PATH. Install it from https://claude.com/claude-code.' };
     }
-    return { available: true, detail: 'Claude Code is installed. Sign-in is checked when the session starts.', version: result.stdout.trim().split('\n')[0] ?? '' };
+    const version = plainLine(result.stdout.trim().split('\n')[0] ?? '').slice(0, 80);
+    return { available: true, detail: 'Claude Code is installed.', version, auth: await this.authStatus(timeoutMs, options.plannedMinutes) };
+  }
+
+  /**
+   * Ask Claude Code whether it is signed in, without starting a model. An older Claude Code has no
+   * "auth" command and could read "auth status" as a prompt, so the command list is checked first.
+   */
+  private async authStatus(timeoutMs: number, plannedMinutes: number | undefined): Promise<AuthStatus> {
+    const help = await this.spawn(['--help'], { timeoutMs });
+    if (help.timedOut) return unknownAuth(`Claude Code did not answer "claude --help" within ${Math.round(timeoutMs / 1000)} seconds, so its sign-in was not checked.`);
+    if (!hasAuthCommand(help.stdout)) return unknownAuth('This version of Claude Code cannot report its sign-in (it has no "claude auth status" command), so the sign-in was not checked.');
+    const status = await this.spawn(['auth', 'status', '--json'], { timeoutMs });
+    return parseAuthStatus(status, { ...(plannedMinutes !== undefined ? { plannedMinutes } : {}) });
   }
 
   async plan(ctx: ProviderContext, input: PlanInput): Promise<ProviderResult<{ plan: unknown; costUsd?: number }>> {
@@ -392,6 +434,79 @@ export class ClaudeCodeProvider implements Provider {
     }
     return direct;
   }
+}
+
+/** What to tell someone whose sign-in could not be checked. */
+export const UNKNOWN_AUTH_FIX = 'Run "claude" once in this terminal and check that it answers without asking you to sign in. If it asks, run "claude auth login".';
+
+function unknownAuth(detail: string): AuthStatus {
+  return { state: 'unknown', detail, warnings: [] };
+}
+
+/** True when `claude --help` lists an "auth" command. */
+export function hasAuthCommand(help: string): boolean {
+  return /^\s{1,8}auth\b/m.test(help);
+}
+
+/** How a sign-in is paid for, from Claude Code's authMethod. Only the category leaves this function. */
+function authCategory(method: unknown): AuthStatus['method'] {
+  if (typeof method !== 'string') return 'other';
+  if (/api.?key|console/i.test(method)) return 'api_key';
+  if (/claude\.?ai|oauth|subscription/i.test(method)) return 'subscription';
+  return 'other';
+}
+
+const API_PROVIDERS: Record<string, string> = { bedrock: 'Amazon Bedrock', vertex: 'Google Vertex AI', foundry: 'Microsoft Foundry' };
+
+/** An instant from a number (seconds or milliseconds since 1970) or a date string. */
+function instant(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return value < 1e12 ? value * 1000 : value;
+  if (typeof value !== 'string' || value.trim() === '') return undefined;
+  if (/^\d+$/.test(value.trim())) return instant(Number(value.trim()));
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+function utcMinute(ms: number): string {
+  return `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
+
+/**
+ * Read the output of `claude auth status --json`. Only loggedIn, the category of authMethod, apiProvider
+ * and loginExpiresAt are used; everything else in it (account and organisation details) is ignored and
+ * never copied into the result. Exported for tests.
+ */
+export function parseAuthStatus(result: RunResult, options: { now?: Date; plannedMinutes?: number } = {}): AuthStatus {
+  if (result.timedOut) return unknownAuth('"claude auth status" did not answer in time, so the sign-in was not checked.');
+  if (result.spawnError) return unknownAuth('"claude auth status" could not be started, so the sign-in was not checked.');
+  const parsed = extractJsonObject(result.stdout) as Record<string, unknown> | undefined;
+  if (!parsed || typeof parsed.loggedIn !== 'boolean') {
+    return unknownAuth('"claude auth status" gave an answer CodeByMorning could not read, so the sign-in was not checked.');
+  }
+  if (!parsed.loggedIn) return { state: 'signed_out', detail: 'Claude Code is installed but not signed in.', warnings: [] };
+
+  const warnings: string[] = [];
+  const method = authCategory(parsed.authMethod);
+  if (method === 'api_key') warnings.push('Claude Code is signed in with an API key, so what it does is billed to that API account rather than to a Claude subscription.');
+  if (typeof parsed.apiProvider === 'string' && parsed.apiProvider !== 'firstParty') {
+    const label = API_PROVIDERS[parsed.apiProvider.toLowerCase()] ?? 'another model provider';
+    warnings.push(`Claude Code is configured to use ${label} rather than a Claude account. CodeByMorning runs it as it is configured and does not change this.`);
+  }
+  const now = (options.now ?? new Date()).getTime();
+  const expires = instant(parsed.loginExpiresAt);
+  if (expires !== undefined) {
+    if (expires <= now) {
+      warnings.push(
+        `The stored sign-in says it expired at ${utcMinute(expires)}. Claude Code may renew it by itself; if it cannot, the session pauses at its first call. To renew it now, run "claude auth login".`,
+      );
+    } else if (options.plannedMinutes !== undefined && expires < now + options.plannedMinutes * 60_000) {
+      warnings.push(
+        `The stored sign-in says it expires at ${utcMinute(expires)}, before this session's working time ends. If Claude Code cannot renew it then, the session pauses; sign in again and run "cbm resume".`,
+      );
+    }
+  }
+  const how = method === 'subscription' ? ' with a Claude subscription' : method === 'api_key' ? ' with an API key' : '';
+  return { state: 'signed_in', detail: `Claude Code is signed in${how}.`, method, ...(expires !== undefined ? { expiresAt: new Date(expires).toISOString() } : {}), warnings };
 }
 
 function cost(payload: ClaudeResult): { costUsd?: number } {

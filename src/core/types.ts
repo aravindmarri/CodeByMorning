@@ -89,6 +89,11 @@ export interface CheckRun {
   durationMs: number;
   logFile?: string;
   tests?: TestCounts;
+  /**
+   * Set when the output was so long that even its test-result lines could not all be kept, so
+   * `tests` may be missing failures or undercount. Such a run cannot be compared reliably.
+   */
+  outputIncomplete?: boolean;
   /** Set when the tool itself is missing rather than failing. */
   unavailable?: string;
 }

@@ -1,6 +1,6 @@
 # Compatibility
 
-Statuses: **Verified** means exercised by automated tests or an end-to-end run whose result is recorded in [evaluations/](../evaluations/README.md). **Run in CI** means the CI workflow is set up to run the suite there, but no run is recorded yet. **Experimental** means implemented and at most partly tested, and not run end to end. **Not tested** means implemented with no test. **Planned** means not implemented. **Unsupported** means it will not work.
+Statuses: **Verified** means exercised by automated tests or an end-to-end run whose result is recorded in [evaluations/](../evaluations/README.md). **Passed in CI** means a recorded GitHub Actions run passed there; the date and run are given. **Experimental** means implemented and at most partly tested, and not run end to end. **Not tested** means implemented with no test. **Planned** means not implemented. **Unsupported** means it will not work.
 
 Last updated for 0.1.0.
 
@@ -9,9 +9,9 @@ Last updated for 0.1.0.
 | Environment | Status | Notes |
 | --- | --- | --- |
 | Windows 11, Node 24 | Verified | The suite passes on the development machine. |
-| Windows (GitHub Actions), Node 22, 24 and 26 | Run in CI | See the [CI workflow](https://github.com/aravindmarri/CodeByMorning/actions/workflows/ci.yml). No run is recorded yet. |
-| Ubuntu (GitHub Actions), Node 22, 24 and 26 | Run in CI | Same workflow. No run is recorded yet. |
-| macOS (GitHub Actions), Node 22, 24 and 26 | Run in CI | Same workflow. No run is recorded yet. |
+| Windows (GitHub Actions), Node 22, 24 and 26 | Passed in CI | [CI run 50399884057](https://github.com/aravindmarri/CodeByMorning/actions/runs/50399884057), 2026-12-18, commit `f5d912a`. |
+| Ubuntu (GitHub Actions), Node 22, 24 and 26 | Passed in CI | [CI run 50399884057](https://github.com/aravindmarri/CodeByMorning/actions/runs/50399884057), 2026-12-18, commit `f5d912a`. |
+| macOS (GitHub Actions), Node 22, 24 and 26 | Passed in CI | [CI run 50399884057](https://github.com/aravindmarri/CodeByMorning/actions/runs/50399884057), 2026-12-18, commit `f5d912a`. |
 | Node 20 and earlier | Unsupported | Uses APIs from Node 22 |
 | git 2.30 or later | Verified with 2.45 | Needs worktree support |
 
@@ -40,7 +40,7 @@ When test output is not recognised, verification still works on exit codes. What
 
 | Assistant | Status | Notes |
 | --- | --- | --- |
-| Claude Code (headless `claude -p`) | Experimental | Developed against 2.1.x. How a finished `claude -p` call is classified (not signed in, usage limit, timeout, malformed output) is unit-tested. A complete unattended run has not been recorded for 0.1.0. |
+| Claude Code (headless `claude -p`) | Experimental | Developed against 2.1.x. How a finished `claude -p` call is classified (not signed in, usage limit, timeout, malformed output) is unit-tested. A complete unattended run is recorded: [2026-12-18](../evaluations/live-trials/2026-12-18/README.md), Claude Code 2.1.332 on Windows 11. The trial was accepted; its 3 requirements were partially verified, not fully verified. |
 | Simulated agent (`--script`) | Verified | For the demo, examples and tests. Always labelled in reports. All failure-handling scenarios were run with this agent, not with a real model. |
 | Codex CLI, Gemini CLI, Aider, OpenHands, others | Planned | See [providers.md](providers.md). |
 

@@ -56,7 +56,7 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   resume: ['until', 'for', 'detach', 'script'],
   status: ['json'],
   stop: [],
-  report: ['format', 'json', 'open'],
+  report: ['format', 'json', 'open', 'share'],
   review: ['diff'],
   fix: ['session', 'for', 'script'],
   pr: ['create'],

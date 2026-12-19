@@ -49,7 +49,7 @@ The first word of `$ARGUMENTS` selects the mode. With no arguments, or with only
 4. Start the session: `start --session <id> --until <time> --detach`. Use the id that `plan` printed. Pass `--allow` or `--protect` if the user named paths. A session works for at most 8 hours by default and `--until` does not raise that, so add `--for <hours>h` when the deadline is further away.
 5. Tell the user, in a few lines: the session id and the branch name (`start --detach` prints only the id; `status` shows the branch), when the session will stop, how to check on it (`status`), how to stop it (`stop`), and that their own checkout is left alone.
 
-A detached session keeps running after this conversation ends, as long as the computer stays awake and the user stays logged in. It pauses, and waits for `resume`, if the assistant is not signed in, reports a rate limit or overload, or hits a usage limit that it cannot wait out. A complete unattended run with a real model has not been recorded for this release. Say that plainly; do not promise more.
+A detached session keeps running after this conversation ends, as long as the computer stays awake and the user stays logged in. It pauses, and waits for `resume`, if the assistant is not signed in, reports a rate limit or overload, or hits a usage limit that it cannot wait out. One complete run with a real model is recorded for this release: its result passed the outside checks, but its requirements were only partially verified. Say that plainly; do not promise more.
 
 ## Reporting results
 

@@ -1,0 +1,21 @@
+$ node --test tests/export.test.js
+# cwd: <worktree>
+# exit: 0
+# duration: 332ms
+
+✔ writes a header and one line per row (2.2878ms)
+✔ writes a missing value as an empty field (0.1844ms)
+✔ an empty list is just the header (0.165ms)
+✔ quotes a field that contains a comma (0.1864ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.1744ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.1612ms)
+✔ quoting applies to every column, not only description (0.1696ms)
+✔ every value reads back exactly with an RFC 4180 parser (1.7634ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 168.8938

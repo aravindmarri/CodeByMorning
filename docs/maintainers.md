@@ -40,5 +40,5 @@ sha256sum -c SHA256SUMS.txt
 ## Triage
 
 - Bugs that can lead to a wrong "verified", a change outside the worktree, or a leaked credential come first.
-- Ask for `cbm doctor` output and the session's `report.json` when they are missing.
+- Ask for `cbm doctor` output and the `cbm report --share` file when they are missing. Never ask for `report.json`, evidence logs or diffs from a private repository; see [sharing-reports.md](sharing-reports.md).
 - Label small, well-scoped issues `good first issue` and say which file to start in.

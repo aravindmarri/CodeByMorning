@@ -1,0 +1,4 @@
+# exit 0
+# Agent answer only. Claude Code's session id, usage, cost and account fields were removed before publishing.
+
+{"claim":"complete","summary":"I added an escapeField helper to src/export.js. It wraps a field in double quotes when the field contains a comma, a double quote, \\n or \\r, and it doubles every quote inside. toCsv now runs it on String(value ?? '') for every column, so simple rows come out exactly as before. I added tests in tests/export.test.js for commas, quotes, line breaks and quoting in all three columns, plus a round-trip check through a small RFC 4180 parser. node --test tests/export.test.js and npm test both pass, 8 out of 8."}

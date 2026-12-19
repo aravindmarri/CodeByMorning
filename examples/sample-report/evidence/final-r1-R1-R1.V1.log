@@ -1,0 +1,16 @@
+$ node --test tests/duplicates.test.js
+# cwd: <sample-project>\.codebymorning\worktrees\20260101-063000-demo
+# exit: 0
+# duration: 439ms
+
+✔ finds transactions with the same date, amount and description (3.2983ms)
+✔ ignores case and surrounding spaces in the description (0.2991ms)
+✔ does not remove anything from the ledger (0.3181ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 172.6064

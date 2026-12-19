@@ -35,6 +35,8 @@ jobs:
       - run: npm test
       - name: Demo runs end to end
         run: node bin/cbm.js demo --fast
+      - name: Live trial, simulated agent (no AI model, no sign-in)
+        run: node examples/live-trial/run.mjs --simulate --out "${{ runner.temp }}/live-trial-summary.json"
 
   quality:
     name: Lint and committed build
@@ -55,6 +57,18 @@ jobs:
         run: test -z "$(git status --porcelain -- dist)"
       - name: Package contents
         run: npm pack --dry-run
+      - name: Packed tarball installs and runs outside the checkout
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          consumer="$RUNNER_TEMP/consumer"
+          mkdir "$consumer"
+          cd "$consumer"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/codebymorning-*.tgz
+          npx --no-install cbm --version
+          npx --no-install codebymorning --version
+          npx --no-install cbm templates
+          npx --no-install cbm demo --fast
 
   dotnet-example:
     name: .NET example

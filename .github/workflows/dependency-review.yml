@@ -1,5 +1,10 @@
 name: Dependency review
 
+# GitHub's dependency review needs the dependency graph, which private
+# repositories only get with GitHub Code Security. While this repository is
+# private the review job is skipped (never reported as passed) and the audit
+# job runs instead. Once the repository is public, the review job runs and the
+# audit job is skipped. See docs/releasing.md.
 on:
   pull_request:
 
@@ -8,6 +13,8 @@ permissions:
 
 jobs:
   review:
+    name: GitHub dependency review
+    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -17,3 +24,54 @@ jobs:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
+
+  audit:
+    name: npm audit (dependency review unavailable)
+    if: github.event.repository.private == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Explain why GitHub dependency review did not run
+        run: |
+          msg="GitHub dependency review did not run: the dependency graph is not available for this private repository. npm audit and a lockfile summary run instead; they do not replace the review."
+          echo "::notice title=Dependency review skipped::$msg"
+          echo "> $msg" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Lockfile changes in this pull request
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          node --input-type=module -e '
+          import { execFileSync } from "node:child_process";
+          const packages = (ref) => {
+            try {
+              const text = execFileSync("git", ["show", `${ref}:package-lock.json`], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+              return JSON.parse(text).packages ?? {};
+            } catch {
+              return {};
+            }
+          };
+          const base = packages(process.env.BASE_SHA);
+          const head = packages("HEAD");
+          const rows = [];
+          for (const key of new Set([...Object.keys(base), ...Object.keys(head)])) {
+            if (key === "" || base[key]?.version === head[key]?.version) continue;
+            const scope = (head[key] ?? base[key]).dev ? "development" : "runtime";
+            rows.push(`| ${key.replace(/^.*node_modules\//, "")} | ${base[key]?.version ?? "(added)"} | ${head[key]?.version ?? "(removed)"} | ${scope} |`);
+          }
+          console.log("### Lockfile changes\n");
+          console.log(rows.length === 0 ? "No package versions changed." : ["| Package | Before | After | Scope |", "| --- | --- | --- | --- |", ...rows.sort()].join("\n"));
+          ' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Audit runtime dependencies (blocking)
+        run: npm audit --audit-level=moderate --omit=dev
+      - name: Audit all dependencies (reported, not blocking)
+        run: |
+          if ! npm audit --audit-level=moderate; then
+            echo "::warning title=npm audit::A development dependency has a moderate or higher advisory. See the log above."
+          fi

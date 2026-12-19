@@ -8,3 +8,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The types follow the oldest supported Node.js (engines: >=22), so the
+      # compiler rejects APIs that Node 22 does not have. Raise this together
+      # with "engines".
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']

@@ -1,7 +1,13 @@
 name: Release
 
-# Builds and tests a tagged commit, then publishes a GitHub release with the
-# package tarball and its SHA-256 checksum. Nothing is published to npm.
+# A version tag builds and tests the tagged commit, then publishes a GitHub
+# release with the package tarball and its SHA-256 checksum.
+#
+# Publishing to npm is a separate, manual step: run this workflow by hand with
+# "publish-npm" ticked. It uploads the tarball attached to the existing GitHub
+# release, after checking its checksum, using npm trusted publishing with
+# provenance. It stays switched off until the repository variable
+# NPM_TRUSTED_PUBLISHING is set to "true". See docs/releasing.md.
 on:
   push:
     tags: ['v*.*.*']
@@ -10,12 +16,17 @@ on:
       tag:
         description: Existing tag to release (for example v0.1.0)
         required: true
+      publish-npm:
+        description: Publish the tarball of this tag's existing GitHub release to npm instead of creating the release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   release:
+    if: github.event_name == 'push' || !inputs.publish-npm
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -44,10 +55,43 @@ jobs:
           npm pack
           sha256sum codebymorning-*.tgz > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - name: Publish GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Release notes from CHANGELOG.md
         run: |
           version="${TAG#v}"
           awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} on && /^## \[/ {exit} on' CHANGELOG.md > notes.md
-          gh release create "$TAG" codebymorning-*.tgz SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "CodeByMorning $version" --notes-file notes.md --verify-tag
+          test -s notes.md || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" codebymorning-*.tgz SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "CodeByMorning ${TAG#v}" --notes-file notes.md --verify-tag
+
+  npm:
+    # Runs only when started by hand with publish-npm, and only after the owner
+    # has configured trusted publishing on npmjs.com and set the variable.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish-npm && vars.NPM_TRUSTED_PUBLISHING == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm supports trusted publishing (11.5.1 or later)
+        run: |
+          npm --version
+          node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)"
+      - name: Download the released tarball and verify its checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'codebymorning-*.tgz' --pattern SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          test "$(ls codebymorning-*.tgz)" = "codebymorning-${TAG#v}.tgz"
+      - name: Publish to npm with provenance
+        run: npm publish "./codebymorning-${TAG#v}.tgz" --provenance --access public

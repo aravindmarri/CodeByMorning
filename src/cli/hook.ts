@@ -1,7 +1,9 @@
 import { lstatSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
-import { type PlatformPath, join, posix, win32 } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import { toPosix } from '../util/fs.js';
 import { matchesAny } from '../util/glob.js';
+
+type PlatformPath = typeof posix;
 
 export interface GuardRules {
   worktree: string;

@@ -1,0 +1,16 @@
+$ node --test tests/export.test.js
+# cwd: <sample-project>\.codebymorning\worktrees\20260101-063000-demo
+# exit: 0
+# duration: 377ms
+
+✔ writes a header and one row per transaction (0.9086ms)
+✔ quotes fields that contain a comma (0.2113ms)
+✔ doubles quotes inside a quoted field (0.159ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 151.2007

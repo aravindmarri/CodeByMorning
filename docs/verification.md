@@ -25,6 +25,8 @@ Checks are run once before any change. Afterwards:
 - A check that failed at baseline without readable test results, and still fails, gives nothing to compare. The attempt is not rejected for it, but the requirement is capped at **partially verified**, and the report says which check could not be compared. A tool that was missing both at baseline and now does not cap anything; it is reported as unavailable.
 - If a check reports fewer tests in total than at baseline, a medium `fewer-tests` finding is added to the report. This does not reject the attempt. Removing test cases from an existing test file is caught separately by the `tests-removed` integrity rule, which does reject it.
 - A check that times out counts as failed.
+- Test results are read from every line of output that a runner's summary or failure list could be on, collected while the check runs, so a summary is found however much output comes before or after it. The evidence log keeps at most the first and last 1,000,000 characters of the output. If even the result lines exceed 2,000,000 characters, some were dropped, and a check that failed at baseline and still fails is not compared: the requirement is capped at **partially verified** and the reason says its output was too long to read in full.
+- A check that runs past its timeout is stopped together with every process it started. Elsewhere than Windows the process group is asked to stop first and killed 2 seconds later if it has not.
 
 Tests that were already failing are listed as pre-existing and are not blamed on the session.
 
@@ -45,10 +47,11 @@ Every attempt's diff is scanned. A finding of severity high or critical rejects 
 | `quality-config-changed` | medium | Reported | A test, coverage, lint or CI configuration file was edited in some other way. |
 | `check-command-changed` | high | Rejects | The `test`, `lint`, `typecheck` or `build` script in any `package.json`, at the root or below it, was changed or removed. |
 | `possible-secret` | critical, or medium for a generic `password = ...` style assignment | Rejects when critical | Something that looks like a credential was added. The generic assignment pattern is ignored in test files. |
+| `diff-incomplete` | high | Caps at partially verified | The diff is longer than the 32,000,000 characters that are read for scanning, so part of it was not checked. The files that were read whole are still scanned. In a session the attempt is not rejected for this, but the requirement cannot end **verified**, and the finding stays open. `cbm audit` treats it as blocking (exit code 1) and never reports such a branch as clean. |
 
 The severities are set in [`src/core/integrity.ts`](../src/core/integrity.ts).
 
-`cbm audit --base main` runs the same scan, and the scope scan below, on the commits of any branch without a session. It exits with code 1 when it finds anything of severity high or critical.
+`cbm audit --base main` runs the same scan, and the scope scan below, on the commits of any branch without a session. It exits with code 1 when it finds anything of severity high or critical. The session size limits (`too-many-files`, `change-too-large`) are reported by the audit as low findings that suggest reviewing the change in parts, so they do not block it.
 
 ## Scope findings
 

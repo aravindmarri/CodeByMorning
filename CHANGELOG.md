@@ -2,6 +2,18 @@
 
 All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/). Before 1.0, minor versions may change behaviour.
 
+## [Unreleased]
+
+### Added
+
+- CI installs the packed tarball into an empty project and runs `cbm --version`, `cbm templates` and the demo from there.
+- A manual, opt-in npm publishing job in the release workflow (trusted publishing with provenance, publishing the exact tarball attached to the GitHub release). It does nothing until the owner switches it on; see [docs/releasing.md](docs/releasing.md).
+
+### Changed
+
+- The dependency review workflow no longer fails with `Forbidden` while the repository is private: the GitHub review runs only on a public repository, and a private repository gets a visible notice, a lockfile change summary and a blocking `npm audit` of runtime dependencies instead.
+- The release workflow stops with an error when `CHANGELOG.md` has no section for the tagged version, instead of publishing empty notes.
+
 ## [0.1.0] - 2026-12-18
 
 First preview release.
@@ -24,10 +36,9 @@ First preview release.
 
 ### Known limitations
 
-- A complete unattended run with Claude Code has not been recorded yet; the provider is marked experimental. All failure-handling scenarios were tested with the simulated agent.
-- `cbm doctor` checks that Claude Code is installed, not that it is signed in.
+- One complete run with Claude Code has been recorded (2026-12-18, [evidence](evaluations/live-trials/2026-12-18/README.md)): accepted by the trial's outside checks, with 3 of 3 requirements partially verified and none fully verified. The provider stays experimental. All failure-handling scenarios were tested with the simulated agent.
 - The protections around the assistant are guard rails, not a sandbox. [docs/safety.md](docs/safety.md) lists what is not enforced.
-- The test suite has passed on Windows 11 with Node 24. Linux, macOS and Node 22 and 26 are run in CI, and no CI run is recorded yet.
+- On 2026-12-18, [CI run 50399884057](https://github.com/aravindmarri/CodeByMorning/actions/runs/50399884057) passed the suite on Ubuntu, Windows and macOS with Node 22, 24 and 26, plus lint and the .NET example, for commit `f5d912a`, with the npm wrapper test running on every platform.
 - Stack detection and the Mocha and Maven output parsers have no tests. Output from Swift, Gradle and Python `unittest` is not parsed; those projects are judged by exit codes.
 - The report shows the net number of new tests, not their names, and the cost figure is in `report.json` only.
 - `--until` does not extend the default 8-hour working limit; pass `--for` as well for longer sessions.

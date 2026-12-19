@@ -159,6 +159,41 @@ export function parseTestOutput(raw: string): TestCounts | undefined {
   return undefined;
 }
 
+/**
+ * Every kind of line the parsers above read. Each parser works line by line, so parsing only these
+ * lines gives the same result as parsing the whole output; they are collected while the command
+ * runs, so a summary or a failing test's name is not lost in output too long to keep in full.
+ */
+const RESULT_LINE = new RegExp(
+  [
+    /^(?:#|ℹ)\s+(?:pass|fail|skipped|todo)\s+\d/,
+    /^\s*not ok \d/,
+    /^\s*(?:✖|●|×)\s/,
+    /^\s*Tests:?\s/,
+    /^\s*(?:FAIL|FAILED|ERROR)\s/,
+    /^=+ .*\bin [\d.]+s/,
+    /Failed:\s*\d+,\s*Passed:/,
+    /total:\s*\d+[,;]\s*failed:/i,
+    /^\s*[Ff]ailed\s/,
+    /^\s*--- (?:PASS|FAIL|SKIP): /,
+    /^ok\s/,
+    /test result: /,
+    /^test \S+ \.\.\. FAILED/,
+    /^\s*\d+ (?:passing|failing|pending)/,
+    /^\s*\d+\) /,
+    /Tests run: \d+, Failures:/,
+    /^\[ERROR\]\s/,
+  ]
+    .map((re) => re.source)
+    .join('|'),
+  'i',
+);
+
+/** True for a line of test-runner output that a summary or a failure could be read from. */
+export function isResultLine(line: string): boolean {
+  return RESULT_LINE.test(stripAnsi(line));
+}
+
 const MISSING_TOOL = /is not recognized as an internal or external command|command not found|not found\s*$|No such file or directory|ENOENT/im;
 
 export interface RunCheckOptions {
@@ -182,12 +217,16 @@ export async function runCheck(spec: CheckSpec, options: RunCheckOptions): Promi
     cwd: options.cwd,
     timeoutMs: (spec.timeoutSec ?? options.defaultTimeoutSec) * 1000,
     env: { ...base, CI: '1', FORCE_COLOR: '0', NO_COLOR: '1' },
+    keepLines: isResultLine,
   });
   ensureDir(options.evidenceDir);
   const logName = `${options.label}-${spec.id}.log`.replace(/[^\w.-]+/g, '_');
-  const header = `$ ${spec.command}\n# cwd: ${options.cwd}\n# exit: ${result.exitCode ?? 'none'}${result.timedOut ? ' (timed out)' : ''}\n# duration: ${result.durationMs}ms\n\n`;
+  const header = `$ ${spec.command}\n# cwd: ${options.cwd}\n# exit: ${result.exitCode ?? 'none'}${result.timedOut ? ' (timed out)' : ''}\n# duration: ${result.durationMs}ms\n${result.outputTruncated ? '# output: too long to keep in full; the middle is left out below\n' : ''}\n`;
   writeFileSync(join(options.evidenceDir, logName), redact(header + stripAnsi(result.output)), 'utf8');
-  const tests = spec.kind === 'test' || spec.kind === 'custom' ? parseTestOutput(result.output) : undefined;
+  const readsTests = spec.kind === 'test' || spec.kind === 'custom';
+  // Output too long to keep whole is parsed from the result lines collected while it streamed.
+  const tests = readsTests ? parseTestOutput(result.outputTruncated ? (result.lines ?? '') : result.output) : undefined;
+  const outputIncomplete = readsTests && Boolean(result.outputTruncated && result.linesTruncated);
   const passed = result.exitCode === 0 && !result.timedOut;
   const unavailable =
     result.spawnError ?? (!passed && (result.exitCode === 127 || result.exitCode === 9009 || (result.output.length < 600 && MISSING_TOOL.test(result.output))) ? firstLine(result.output) : undefined);
@@ -204,6 +243,7 @@ export async function runCheck(spec: CheckSpec, options: RunCheckOptions): Promi
     durationMs: result.durationMs,
     logFile: `evidence/${logName}`,
     ...(tests ? { tests } : {}),
+    ...(outputIncomplete ? { outputIncomplete } : {}),
     ...(unavailable ? { unavailable } : {}),
   };
 }

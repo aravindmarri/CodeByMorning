@@ -56,20 +56,21 @@ npm test
 
 | Run | Environment | Result |
 | --- | --- | --- |
-| `npm test` | Windows 11, Node 24.22, git 2.45 | 122 of 122 pass, about 4 min |
-| `npm test` | GitHub Actions: Ubuntu, Windows, macOS with Node 22, 24 and 26 | Run in CI; no run is recorded here yet. See the [CI workflow](https://github.com/aravindmarri/CodeByMorning/actions/workflows/ci.yml) |
+| `npm test` | Windows 11, Node 24.22, git 2.45 | All pass (counts per commit are in the pull request); 0 skipped |
+| `npm test` | GitHub Actions: Ubuntu, Windows, macOS with Node 22, 24 and 26 | All nine test jobs, lint and the .NET example passed in [CI run 50399884057](https://github.com/aravindmarri/CodeByMorning/actions/runs/50399884057) on 2026-12-18 (commit `f5d912a`) |
 | `node bin/cbm.js demo` | Windows 11 | 3 of 4 requirements verified, 1 blocked, 2 false completion claims rejected, 1 protected file reverted, 1 reviewer objection corrected; verdict NEEDS ATTENTION, as designed |
 | `node examples/run-example.mjs dotnet-inventory` | Windows 11, Node 24.22, .NET SDK 11.0.100 targeting net10.0 | 2 of 2 requirements verified after 2 rejected claims; 9 tests pass, 5 new; verdict READY FOR REVIEW; 2 min 32 s |
 | `claude plugin validate .` | Claude Code 2.1.332 | Validation passed |
+| `node examples/live-trial/run.mjs` (real model) | Windows 11, Node 24.22, Claude Code 2.1.332, commit `f5d912a` | Trial **accepted**: hidden acceptance test 1 of 5 before, 5 of 5 after; 13 of 13 project tests pass; original checkout unchanged; 182 s. CodeByMorning: 0 of 3 requirements **verified**, 3 partially verified, 0 false claims, review approved all three. [Evidence](live-trials/2026-12-18/README.md) |
+| `node examples/live-trial/run.mjs --simulate` | GitHub Actions, every test job | Runs the same trial with a scripted agent on every OS and Node version |
 
 ## What was not tested
 
-- **A complete session with a real model.** One was attempted with Claude Code 2.1.332 on the sample project. Claude Code could not authenticate on the test machine (its saved sign-in had expired), so the session stopped at the planning step. CodeByMorning reported that the assistant was not signed in, paused without changing anything, and told the user how to continue. That exercised the failure path only. Until a full run is recorded here, the Claude Code provider is marked Experimental.
+- **More than one real session.** One complete run is recorded (above). An earlier attempt stopped at planning because the saved sign-in had expired; CodeByMorning paused and said how to continue. One run on one small task is not evidence of reliability, so the Claude Code provider stays Experimental.
 - **Installing the plugin through `/plugin install`.** The manifests validate; the interactive install was not exercised.
 - **Long sessions.** No test runs for hours. Time limits and usage-limit waits are tested with shortened clocks.
 - **Python, Go, Rust, Java and Swift projects end to end.** The pytest, `go test` and `cargo test` output parsers are unit-tested. The Maven parser and the detection of these stacks are not tested at all, and output from Swift, Gradle and Python `unittest` is not parsed.
-- **Linux, macOS, and Node 22 and 26.** The CI workflow runs the suite on them, but no CI run is recorded here yet. The only recorded suite run is on Windows 11 with Node 24.
-- **Failure handling with a real model.** Every scenario above was run with the scripted assistant.
+- **Failure handling with a real model.** The real run produced no false claims, reverts or pauses, so every failure scenario is still tested only with the scripted assistant.
 - **`cbm pr --create`.** No test pushes a branch or calls `gh`.
 - **Model quality.** Nothing here measures how good an assistant's code is, how many requests succeed, or how much time is saved. No such numbers are claimed anywhere in this project.
 

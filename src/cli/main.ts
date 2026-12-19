@@ -7,7 +7,7 @@ import { Engine, activeMs } from '../core/engine.js';
 import * as git from '../core/git.js';
 import { isBlocking } from '../core/integrity.js';
 import { PlanError, setStatus, summarize } from '../core/ledger.js';
-import { type Level, checkReadiness, snapshotRepo } from '../core/preflight.js';
+import { type Level, checkReadiness, snapshotRepo, startCheck } from '../core/preflight.js';
 import { SessionError, SessionStore, createSession, listSessionIds, openSession } from '../core/session.js';
 import type { Config, Session, SessionEvent } from '../core/types.js';
 import { runDemo } from '../demo/demo.js';
@@ -16,6 +16,7 @@ import { type Script, ScriptedProvider } from '../providers/scripted.js';
 import type { Provider } from '../providers/types.js';
 import { renderMarkdown, renderPullRequest } from '../report/markdown.js';
 import { STATUS_LABEL, statusTone } from '../report/model.js';
+import { writeShareReport } from '../report/share.js';
 import { renderTerminal } from '../report/terminal.js';
 import { writeReports } from '../report/write.js';
 import { UserError } from '../util/errors.js';
@@ -59,6 +60,7 @@ Run
 
 Review
   report [id]                  Show the morning report (--format md|html|json|pr, --open)
+      --share                  Write report.share.json for bug reports: no request, code or paths
   review [id] [R#]             Inspect requirements, evidence and diffs (--diff)
   fix <R#> "<hint>"            Retry one requirement with your guidance
   pr [id]                      Print a pull request description (--create opens a draft PR)
@@ -343,6 +345,13 @@ async function cmdDoctor(args: ParsedArgs): Promise<number> {
   return readiness.ready ? 0 : 1;
 }
 
+/** Refuse to start when the assistant is missing or signed out; print anything else worth knowing. */
+async function checkProvider(provider: Provider, plannedMinutes: number): Promise<void> {
+  const check = startCheck(await provider.health({ plannedMinutes }));
+  if (check.refusal) throw new UsageError(check.refusal);
+  for (const warning of check.warnings) out(`  ${p.warn(p.sym.warn)} ${warning}`);
+}
+
 async function prepareSession(args: ParsedArgs, mode: Session['mode']): Promise<{ store: SessionStore; provider: Provider; plan?: unknown }> {
   const root = await repoRootOrThrow();
   const config = loadConfig(root);
@@ -360,8 +369,7 @@ async function prepareSession(args: ParsedArgs, mode: Session['mode']): Promise<
   const deadline = until ? parseUntil(until) : undefined;
   const planFile = str(args.flags, 'plan');
   const provider = makeProvider(args.flags, str(args.flags, 'provider') ?? config.provider.name, !planFile && !args.flags.focus);
-  const health = await provider.health();
-  if (!health.available) throw new UsageError(`${health.detail}\nRun "cbm doctor" for a full readiness check.`);
+  await checkProvider(provider, config.limits.maxDurationMinutes);
 
   let plan: unknown;
   if (planFile) {
@@ -417,11 +425,13 @@ async function cmdStart(args: ParsedArgs): Promise<number> {
     applyOverrides(session.config, args.flags);
     const until = str(args.flags, 'until');
     if (until) session.deadline = parseUntil(until).toISOString();
+    const provider = makeProvider(args.flags, session.provider.name);
+    await checkProvider(provider, session.config.limits.maxDurationMinutes);
     session.mode = 'overnight';
     store.save(session);
     announce(session);
     if (args.flags.detach) return runDetached(store, args.flags);
-    return runForeground(store, makeProvider(args.flags, session.provider.name));
+    return runForeground(store, provider);
   }
   if (args.flags.detach && (args.flags.focus || str(args.flags, 'plan'))) {
     throw new UsageError('--detach cannot be combined with --plan or --focus. Run "cbm plan" first, then "cbm start --session <id> --detach".');
@@ -575,7 +585,16 @@ async function cmdReport(args: ParsedArgs): Promise<number> {
   const root = await repoRootOrThrow();
   const store = openSession(root, args.positional[0]);
   const { session } = store.load();
+  if (args.flags.share && (args.flags.format !== undefined || args.flags.json || args.flags.open)) {
+    throw new UsageError('--share writes its own file; use it without --format, --json or --open.');
+  }
   const report = await writeReports(store, session);
+  if (args.flags.share) {
+    const file = writeShareReport(store.reportDir, report.model);
+    out(`  Wrote a shareable summary with no request text, file names, commands, logs or paths: ${file}`);
+    out('  Read it before attaching it to an issue. See docs/sharing-reports.md.');
+    return 0;
+  }
   const format = str(args.flags, 'format') ?? (args.flags.json ? 'json' : 'terminal');
   if (format === 'json') out(readFileSync(report.json, 'utf8'));
   else if (format === 'md' || format === 'markdown') out(renderMarkdown(report.model));

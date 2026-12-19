@@ -1,0 +1,20 @@
+$ npm test
+# cwd: <worktree>
+# exit: 0
+# duration: 917ms
+
+
+> expense-export@1.0.0 test
+> node --test
+
+✔ writes a header and one line per row (0.8579ms)
+✔ writes a missing value as an empty field (0.1468ms)
+✔ an empty list is just the header (0.1625ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 193.1542

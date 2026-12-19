@@ -1,0 +1,22 @@
+{
+  "plan": {
+    "requirements": [
+      {
+        "id": "R1",
+        "title": "Write valid CSV for descriptions with commas, quotes and line breaks",
+        "original": "Make toCsv produce valid CSV so every value reads back exactly",
+        "acceptance": [
+          "A description with a comma, a double quote or a line break is wrapped in double quotes, with any quote inside doubled",
+          "The header, LF line endings and the output for simple rows are unchanged"
+        ],
+        "priority": "must",
+        "files": ["src/export.js", "tests/export.test.js"],
+        "verification": [{ "description": "CSV export tests", "command": "node --test tests/export.test.js" }]
+      }
+    ]
+  },
+  "steps": {
+    "R1": [{ "overlay": "R1-attempt-1", "claim": "complete", "summary": "Quoted fields that hold a comma, a quote or a line break, and added tests for each case." }]
+  },
+  "reviews": [{ "verdicts": [{ "requirementId": "R1", "verdict": "approve", "reason": "Fields are quoted per RFC 4180 and simple rows are unchanged." }], "notes": [] }]
+}

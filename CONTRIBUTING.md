@@ -53,7 +53,7 @@ dist            compiled output, committed so installs need no build step
 
 ## Reporting bugs
 
-Use the bug report form. The output of `cbm doctor` and the session's `report/report.json` usually make the difference between a fix and a guess. Read the report before attaching it in case it contains something private.
+Use the bug report form. The output of `cbm doctor` and the file written by `cbm report --share` usually make the difference between a fix and a guess. The share file leaves out your request, file names, code and local paths; read it before attaching it, and do not attach `report.json` from a private repository. See [docs/sharing-reports.md](docs/sharing-reports.md).
 
 ## Conduct and licence
 

@@ -1,0 +1,29 @@
+$ npm test
+# cwd: <worktree>
+# exit: 0
+# duration: 917ms
+
+
+> expense-export@1.0.0 test
+> node --test
+
+✔ writes a header and one line per row (3.3489ms)
+✔ writes a missing value as an empty field (0.6651ms)
+✔ an empty list is just the header (0.4323ms)
+✔ quotes a field that contains a comma (0.3748ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.3569ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.2867ms)
+✔ quoting applies to every column, not only description (0.1903ms)
+✔ every value reads back exactly with an RFC 4180 parser (2.298ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (0.9163ms)
+✔ the header is never quoted and records use LF with one trailing LF (1.0953ms)
+✔ the README example output is still correct (0.4877ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.2838ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 208.0325

@@ -1,0 +1,227 @@
+{
+  "schema": "codebymorning.share/1",
+  "tool": {
+    "version": "0.1.0"
+  },
+  "runtime": {
+    "os": "windows",
+    "node": "24.22.3"
+  },
+  "provider": {
+    "kind": "scripted",
+    "simulated": true
+  },
+  "session": {
+    "mode": "demo",
+    "status": "completed",
+    "verdict": "NEEDS ATTENTION",
+    "verdictTone": "warn",
+    "productiveMs": 25320,
+    "elapsedMs": 25150,
+    "resumeCount": 0,
+    "attemptsTotal": 7,
+    "rejectedClaims": 2,
+    "criticalIssues": 0,
+    "reviewRan": true,
+    "checkoutUntouched": true
+  },
+  "ledger": {
+    "total": 4,
+    "verified": 3,
+    "partiallyVerified": 0,
+    "implemented": 0,
+    "blocked": 1,
+    "failed": 0,
+    "deferred": 0,
+    "pending": 0
+  },
+  "requirements": [
+    {
+      "id": "R1",
+      "status": "verified",
+      "priority": "must",
+      "dependsOn": [],
+      "attempts": 2,
+      "claim": "complete",
+      "verification": {
+        "commands": 1,
+        "manual": 0
+      },
+      "evidence": {
+        "passed": 5,
+        "failed": 0
+      },
+      "commits": 1,
+      "changedFiles": 2
+    },
+    {
+      "id": "R2",
+      "status": "verified",
+      "priority": "must",
+      "dependsOn": [],
+      "attempts": 2,
+      "claim": "complete",
+      "verification": {
+        "commands": 1,
+        "manual": 0
+      },
+      "evidence": {
+        "passed": 5,
+        "failed": 2
+      },
+      "commits": 1,
+      "changedFiles": 2
+    },
+    {
+      "id": "R3",
+      "status": "verified",
+      "priority": "should",
+      "dependsOn": [],
+      "attempts": 2,
+      "claim": "complete",
+      "verification": {
+        "commands": 1,
+        "manual": 0
+      },
+      "evidence": {
+        "passed": 7,
+        "failed": 1
+      },
+      "commits": 2,
+      "changedFiles": 2
+    },
+    {
+      "id": "R4",
+      "status": "blocked",
+      "priority": "could",
+      "dependsOn": [],
+      "attempts": 1,
+      "claim": "blocked",
+      "verification": {
+        "commands": 0,
+        "manual": 1
+      },
+      "evidence": {
+        "passed": 0,
+        "failed": 0
+      },
+      "commits": 0,
+      "changedFiles": 0
+    }
+  ],
+  "checks": [
+    {
+      "id": "check-1",
+      "before": "5 passed, 1 failed",
+      "after": "15 passed, 1 failed",
+      "beforePassed": false,
+      "afterPassed": false,
+      "tone": "warn"
+    }
+  ],
+  "tests": {
+    "measured": true,
+    "passedBefore": 5,
+    "failedBefore": 1,
+    "passedAfter": 15,
+    "failedAfter": 1,
+    "skippedAfter": 0,
+    "netNewTests": 10,
+    "preExistingFailures": 1,
+    "newFailures": 0
+  },
+  "changes": {
+    "files": [
+      {
+        "path": "file-1.js",
+        "status": "A",
+        "added": 16,
+        "deleted": 0
+      },
+      {
+        "path": "file-2.js",
+        "status": "A",
+        "added": 12,
+        "deleted": 0
+      },
+      {
+        "path": "file-3.js",
+        "status": "M",
+        "added": 2,
+        "deleted": 2
+      },
+      {
+        "path": "file-4.js",
+        "status": "A",
+        "added": 29,
+        "deleted": 0
+      },
+      {
+        "path": "file-5.js",
+        "status": "A",
+        "added": 21,
+        "deleted": 0
+      },
+      {
+        "path": "file-6.js",
+        "status": "A",
+        "added": 17,
+        "deleted": 0
+      }
+    ],
+    "linesAdded": 97,
+    "linesDeleted": 2,
+    "commits": 4
+  },
+  "findings": [
+    {
+      "rule": "unplanned-file",
+      "severity": "info",
+      "source": "scope",
+      "resolution": "open",
+      "requirement": "R1"
+    },
+    {
+      "rule": "test-skipped",
+      "severity": "high",
+      "source": "integrity",
+      "resolution": "corrected",
+      "requirement": "R1"
+    },
+    {
+      "rule": "protected-path",
+      "severity": "high",
+      "source": "scope",
+      "resolution": "reverted",
+      "requirement": "R3"
+    },
+    {
+      "rule": "review-rejected",
+      "severity": "high",
+      "source": "review",
+      "resolution": "corrected",
+      "requirement": "R3"
+    }
+  ],
+  "reviews": [
+    {
+      "round": 1,
+      "simulated": true,
+      "approve": 2,
+      "reject": 1,
+      "uncertain": 0
+    },
+    {
+      "round": 2,
+      "simulated": true,
+      "approve": 1,
+      "reject": 0,
+      "uncertain": 0
+    }
+  ],
+  "usage": {
+    "providerCalls": 9,
+    "usageLimitHits": 0,
+    "reportedCostUsd": 0
+  }
+}

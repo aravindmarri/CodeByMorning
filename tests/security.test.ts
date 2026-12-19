@@ -11,7 +11,7 @@ import { detect } from '../src/core/detect.js';
 import * as git from '../src/core/git.js';
 import { buildLedger } from '../src/core/ledger.js';
 import { scanScope } from '../src/core/scope.js';
-import { ClaudeCodeProvider, guardHookCommand, quoteForCmd, resolveWindowsCommand } from '../src/providers/claude-code.js';
+import { ClaudeCodeProvider, guardHookCommand, quoteForCmd, readShim, resolveWindowsCommand } from '../src/providers/claude-code.js';
 import { ScriptedProvider } from '../src/providers/scripted.js';
 import type { ProviderContext } from '../src/providers/types.js';
 import { inlineMarkdown } from '../src/report/markdown.js';
@@ -478,19 +478,36 @@ test('arguments are passed to a Windows command wrapper without shell quoting, o
   assert.equal(quoteForCmd(''), '""');
   for (const bad of ['Bash(dotnet build "My App.sln")', '%PATH%', 'a!b', 'line\nbreak']) assert.equal(quoteForCmd(bad), undefined, bad);
 
-  // Wrapper resolution is only used on Windows, where the wrapper's backslash paths are real paths.
-  if (process.platform !== 'win32') return;
   const dir = tempDir('cbm-shim-');
+  const npmWrapper = (target: string) =>
+    `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\${target}" %*\r\n`;
   write(dir, {
-    'tool.cmd': '@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\n:start\r\n"%_prog%"  "%dp0%\\node_modules\\tool\\cli.js" %*\r\n',
-    'node_modules/tool/cli.js': '',
-    'broken.cmd': '@ECHO off\r\n"%dp0%\\node_modules\\gone\\cli.js" %*\r\n',
-    'native.exe': '',
+    'bin/tool.cmd': npmWrapper('node_modules\\tool\\cli.js'),
+    'bin/node_modules/tool/cli.js': '',
+    'bin/spaced.cmd': npmWrapper('node_modules\\@scope\\my tool\\bin\\run.mjs'),
+    'bin/node_modules/@scope/my tool/bin/run.mjs': '',
+    'bin/older.cmd': '@"%~dp0\\node_modules\\older\\index.js" %*\r\n',
+    'bin/node_modules/older/index.js': '',
+    'bin/up.cmd': npmWrapper('..\\pkg\\cli.cjs'),
+    'pkg/cli.cjs': '',
+    'bin/wrapped-exe.cmd': '@"%~dp0\\node_modules\\nat\\nat.exe" %*\r\n',
+    'bin/node_modules/nat/nat.exe': '',
+    'bin/drive.cmd': '@"%~dp0\\C:\\elsewhere\\cli.js" %*\r\n',
+    'bin/broken.cmd': npmWrapper('node_modules\\gone\\cli.js'),
+    'bin/native.exe': '',
   });
-  const env = { PATH: dir };
-  assert.deepEqual(resolveWindowsCommand('tool', env), { command: process.execPath, prefix: [join(dir, 'node_modules\\tool\\cli.js')] });
-  assert.deepEqual(resolveWindowsCommand('native', env), { command: join(dir, 'native.exe'), prefix: [] });
-  assert.equal(resolveWindowsCommand('broken', env), undefined);
+  const bin = join(dir, 'bin');
+  const env = { PATH: bin };
+  const node = (...segments: string[]) => ({ command: process.execPath, prefix: [join(...segments)] });
+  assert.deepEqual(resolveWindowsCommand('tool', env), node(bin, 'node_modules', 'tool', 'cli.js'));
+  assert.deepEqual(resolveWindowsCommand('spaced', env), node(bin, 'node_modules', '@scope', 'my tool', 'bin', 'run.mjs'));
+  assert.deepEqual(resolveWindowsCommand('older', env), node(bin, 'node_modules', 'older', 'index.js'));
+  assert.deepEqual(resolveWindowsCommand('up', env), node(dir, 'pkg', 'cli.cjs'));
+  assert.deepEqual(resolveWindowsCommand('wrapped-exe', env), { command: join(bin, 'node_modules', 'nat', 'nat.exe'), prefix: [] });
+  assert.deepEqual(resolveWindowsCommand('native', env), { command: join(bin, 'native.exe'), prefix: [] });
+  assert.equal(resolveWindowsCommand('drive', env), undefined, 'a wrapper target with a drive letter is not followed');
+  assert.equal(resolveWindowsCommand('broken', env), undefined, 'a wrapper whose target is missing is not used');
   assert.equal(resolveWindowsCommand('absent', env), undefined);
-  assert.equal(resolveWindowsCommand(join(dir, 'tool.cmd'), env), undefined, 'an explicit path is used as given');
+  assert.equal(resolveWindowsCommand(join(bin, 'tool.cmd'), env), undefined, 'an explicit path is used as given');
+  assert.deepEqual(readShim(join(bin, 'tool.cmd')), ['node_modules', 'tool', 'cli.js'], 'a Windows wrapper reads the same on every platform');
 });

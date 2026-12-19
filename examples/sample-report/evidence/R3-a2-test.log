@@ -1,0 +1,58 @@
+$ npm test
+# cwd: <sample-project>\.codebymorning\worktrees\20260101-063000-demo
+# exit: 1
+# duration: 1443ms
+
+
+> ledger-lite@1.0.0 test
+> node --test
+
+✔ finds transactions with the same date, amount and description (3.8597ms)
+✔ ignores case and surrounding spaces in the description (0.334ms)
+✔ does not remove anything from the ledger (0.2789ms)
+✔ writes a header and one row per transaction (1.6542ms)
+✔ quotes fields that contain a comma (1.3238ms)
+✔ doubles quotes inside a quoted field (0.268ms)
+✔ quotes fields that contain a line break (0.2148ms)
+✔ formats a positive total with two decimals (1.3264ms)
+✖ formats a negative total in parentheses (1.6935ms)
+✔ adds a transaction and assigns an id (1.3415ms)
+✔ keeps every transaction in insertion order (1.8613ms)
+✔ rejects an amount that is not a number (0.6108ms)
+✔ totals all amounts (0.2897ms)
+✔ rejects NaN (2.659ms)
+✔ rejects Infinity (0.333ms)
+✔ rejects negative Infinity (0.2304ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 15
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 281.365
+
+✖ failing tests:
+
+test at tests\report.test.js:9:1
+✖ formats a negative total in parentheses (1.6935ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + '-12.50'
+  - '(12.50)'
+  
+      at TestContext.<anonymous> (file:///<sample-project>/.codebymorning/worktrees/20260101-063000-demo/tests/report.test.js:10:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: '-12.50',
+    expected: '(12.50)',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

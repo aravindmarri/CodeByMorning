@@ -7,7 +7,7 @@ Run every command from the root of the repository. `cbm` below stands for `node 
 | Command | What it does |
 | --- | --- |
 | `cbm demo` | Runs a complete session on a bundled sample project in a new temporary folder. No AI, no network. The agent is simulated and labelled as such; the git operations, test runs and report are real. `--fast` skips the pauses, `--open` opens the HTML report, `--dir <folder>` chooses where the sample project is created. The folder is left in place and its path is printed, so you can look around and delete it afterwards. |
-| `cbm doctor` | Checks git state, the detected stack, the checks it will run, whether the assistant CLI is installed, and other things that would stop a session from starting. It does not check that the assistant is signed in; run `claude` once to confirm. Changes nothing. `--json` for scripts. |
+| `cbm doctor` | Checks git state, the detected stack, the checks it will run, whether the assistant CLI is installed and signed in (read from `claude auth status`, without showing account details), and other things that would stop a session from starting. A passing check cannot prove usage is left or that the run will finish; see [install](../../../docs/install.md#what-a-passing-check-does-not-prove). Changes nothing. `--json` for scripts. |
 
 ## Run
 
@@ -46,7 +46,7 @@ An option a command does not know is an error: the command prints `Unknown optio
 
 | Command | What it does |
 | --- | --- |
-| `cbm report [id]` | The morning report. `--format md`, `json` or `pr` prints that format; `--format html` prints the path of the HTML file; `--open` opens the HTML report. |
+| `cbm report [id]` | The morning report. `--format md`, `json` or `pr` prints that format; `--format html` prints the path of the HTML file; `--open` opens the HTML report. `--share` writes `report.share.json` and prints its path: statuses, counts, finding rule ids, timings and versions, with no request text, requirement titles, file names, commit subjects, commands, evidence or local paths. Attach that file, not `report.json`, to a public issue (see `docs/sharing-reports.md`). |
 | `cbm review [id] [R#]` | Requirements with their evidence. For a failed check the path of its log is shown. `--diff` shows the change for one requirement. |
 | `cbm fix <R#> "<hint>"` | Retries one requirement of the latest session with the user's guidance, in the foreground. `--session <id>` picks another session. It gets one more hour of working time unless `--for` says otherwise. Refuses when the session branch was discarded. |
 | `cbm pr [id]` | Prints a pull request description built from the evidence. `--create` pushes the session branch to `origin` and opens a draft pull request with `gh`; it never merges. `--create` refuses for a session that used a simulated agent (the demo or `--script`). `cbm pr` refuses when the session branch was discarded. |
@@ -58,7 +58,7 @@ An option a command does not know is an error: the command prints `Unknown optio
 
 | Command | What it does |
 | --- | --- |
-| `cbm audit --base main` | Checks the commits on the current branch against a base for weakened tests, lowered quality gates, possible secrets, protected-path changes and new dependencies. Uncommitted changes are not included. No AI. Useful on any branch, including ones written by hand. When the branch has no commits beyond the base, it says so and reports nothing to audit. A base that does not exist is a one-line error with exit code 1. `--json` for scripts. |
+| `cbm audit --base main` | Checks the commits on the current branch against a base for weakened tests, lowered quality gates, possible secrets, protected-path changes and new dependencies. Uncommitted changes are not included. No AI. Useful on any branch, including ones written by hand. When the branch has no commits beyond the base, it says so and reports nothing to audit. A base that does not exist, or a shallow clone whose history does not reach the point where the branch started (fetch with `git fetch --unshallow`, or `fetch-depth: 0` in CI), is a one-line error with exit code 1. A branch larger than the session size limits is reported as a low finding to review in parts and does not block. A diff too long to read completely (over 32,000,000 characters) is never reported as clean: it gets a blocking `diff-incomplete` finding and exit code 1. `--json` for scripts; its `complete` field is `false` in that case. |
 | `cbm config` | Shows the effective settings. `cbm config get <key>` prints one; `cbm config set <key> <value>` changes one. Settings live in `.codebymorning/config.json`. |
 | `cbm templates` | Lists request templates. |
 

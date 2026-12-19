@@ -2,6 +2,9 @@ node_modules/
 .build/
 .codebymorning/
 *.log
+# The bundled sample report links to these synthetic, sanitised logs; they must ship with the repository.
+!examples/sample-report/evidence/*.log
+!evaluations/live-trials/*/evidence/*.log
 *.tgz
 .claude/settings.local.json
 .env
