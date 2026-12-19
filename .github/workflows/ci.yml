@@ -35,6 +35,8 @@ jobs:
       - run: npm test
       - name: Demo runs end to end
         run: node bin/cbm.js demo --fast
+      - name: Live trial, simulated agent (no AI model, no sign-in)
+        run: node examples/live-trial/run.mjs --simulate --out "${{ runner.temp }}/live-trial-summary.json"
 
   quality:
     name: Lint and committed build

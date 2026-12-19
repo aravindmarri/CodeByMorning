@@ -14,6 +14,15 @@ A short, bounded run of CodeByMorning with a real Claude Code session, checked b
 6. Checks that the copy's own checkout is still on `main` at its first commit with no changes, and that `project` in this repository was not changed.
 7. Writes `live-trial-summary.json`: the Claude Code version, the CodeByMorning version and git commit, OS and Node.js, the time budget, the baseline, the doctor results (labels and levels only), the session status and ledger, the changed files, the acceptance result and the outcome. Absolute paths are replaced with placeholders such as `<home>` and `<trial-dir>`, and the request is replaced by its length and a hash, so the file can be shared.
 
+## Reading the outcome
+
+The trial reports two results, and they mean different things:
+
+- **Outcome: `accepted`** means every check outside CodeByMorning passed. The session finished on its own (exit code 0, status `completed`, not stopped at the time limit), the project's own tests and the hidden acceptance test pass on a clone of the session branch, and the original checkout is unchanged. If any of these fails, the outcome is `not accepted: …` with the reasons, and the runner exits 1. The rules are in [`outcome.mjs`](outcome.mjs) and are tested in `tests/live-trial.test.ts`.
+- **Requirements: N of M verified by CodeByMorning** is CodeByMorning's own ledger. A trial can be accepted while some requirements are only partially verified, for example when the plan includes a step only a person can confirm.
+
+The first real run is recorded in [evaluations/live-trials/2026-12-18](../../evaluations/live-trials/2026-12-18/README.md).
+
 The exit code is 0 when the acceptance test passes on the session branch and the original checkout is untouched, 1 otherwise, and 2 when the runner refused to start.
 
 ## Run it

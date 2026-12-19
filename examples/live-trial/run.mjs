@@ -16,6 +16,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSy
 import { arch, homedir, platform, release, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { decideOutcome } from './outcome.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cbmRoot = resolve(here, '..', '..');
@@ -269,10 +270,10 @@ summary.originalUntouched = {
   trialCheckoutStillOnMain: git(repo, ['symbolic-ref', '--short', 'HEAD']) === 'main',
   trialCheckoutClean: porcelain === '',
 };
-const untouched = Object.values(summary.originalUntouched).every(Boolean);
-const accepted = summary.result.acceptance?.passed === true;
-summary.outcome = accepted && untouched ? 'accepted' : !untouched ? 'original checkout changed' : 'acceptance test failed or not run';
-finish(accepted && untouched ? 0 : 1);
+const decision = decideOutcome(summary);
+summary.outcome = decision.outcome;
+summary.requirementsVerified = decision.requirements;
+finish(decision.accepted ? 0 : 1);
 
 // ------------------------------------------------------------------ summary
 
@@ -294,6 +295,7 @@ function finish(code) {
   writeFileSync(out, text, 'utf8');
   line();
   line(`Outcome: ${summary.outcome}${simulated ? ' (SIMULATED agent)' : ''}`);
+  if (summary.requirementsVerified) line(`Requirements: ${summary.requirementsVerified}. The trial outcome and the requirement statuses are separate results.`);
   if (summary.result?.acceptance) line(`Acceptance: ${summary.result.acceptance.pass}/${summary.result.acceptance.tests} pass on the session branch.`);
   line(`Summary (safe to share): ${out}`);
   line(`Trial folder, left for you to inspect and delete: ${trialDir}`);
