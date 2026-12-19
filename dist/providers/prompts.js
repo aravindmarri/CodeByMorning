@@ -84,7 +84,11 @@ Rules for the plan:
 4. "verification" lists how the engine will check the requirement. Give a "command" only when it is a single command that starts with one of these authorised prefixes and uses no shell operators (no ; & | > <):
 ${input.allowedCommands.map((c) => `   - ${c}`).join('\n') || '   - (none)'}
    A command is only for running tests, linters, type checks or builds. One that names a deploy, publish, release, push, migration or reset script, goal or task is never run, and neither is a package script that is not named like a test, lint, type-check or build script.
-   The command may run a test file that does not exist yet; the implementer will create it. Prefer a focused command (one test file or filter) over the whole suite. If something can only be judged by a person (visual design, credentials, external services), give a description without a command.
+   The command may run a test file that does not exist yet; the implementer will create it. Prefer a focused command (one test file or filter) over the whole suite. A step without a command can never be checked by the engine, so the requirement can then be at best partially verified. Use one only for what a person must judge: visual design, wording or tone, credentials, external services, or a decision only the developer can make.
+   Do not add a human step for anything a test or the engine can check:
+   - Exact output, escaping, parsing, an unchanged function signature or export, and "existing behaviour stays the same" are test assertions: put them in a test file and give the command that runs it.
+   - The engine already checks every change, without being asked, for deleted, skipped or emptied tests, removed assertions, test-aware code, changed check commands or quality settings, suppressed checks, possible secrets and edits to protected paths. Do not ask a person to confirm those.
+   - "The new tests cover X" is checked by writing the tests for X and running them; an independent reviewer also reads every change.
 5. "files" lists the paths or directories you expect to change, including new test files.
 6. "dependsOn" lists requirement ids that must finish first. Keep requirements independent where you can.
 7. "risk" states the main remaining risk in one sentence.
