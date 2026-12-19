@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="generator" content="CodeByMorning 0.1.0">
+<title>Morning report: repo</title>
+<style>
+:root{--bg:#faf7f1;--surface:#fff;--ink:#17202e;--muted:#566173;--line:#e3ddd0;--sun:#e39a2d;--sun-ink:#17202e;--ok:#17703f;--ok-bg:#e3f3e8;--warn:#8a5a00;--warn-bg:#fbeecf;--bad:#b3261e;--bad-bg:#fbe4e1;--info:#33527a;--info-bg:#e4ecf6;--code:#f2ede3;--add:#e3f3e8;--del:#fbe4e1}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1420;--surface:#161e2d;--ink:#e8ecf2;--muted:#a3afc0;--line:#2a3447;--sun:#f0b04a;--sun-ink:#0e1420;--ok:#6fd49a;--ok-bg:#143524;--warn:#f0c060;--warn-bg:#3a2d10;--bad:#ff9a90;--bad-bg:#431a17;--info:#9dbbe6;--info-bg:#1b2a40;--code:#101826;--add:#143524;--del:#431a17}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+li,dd,blockquote,td,p,summary{overflow-wrap:anywhere}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:0 24px}
+main{outline:none}
+header.top{display:flex;align-items:center;gap:12px;padding:20px 0 18px;border-bottom:1px solid var(--line)}
+header.top .name{font-weight:650;letter-spacing:.01em}
+header.top .meta{margin-left:auto;color:var(--muted);font-size:.875rem;text-align:right}
+header.top .sub{color:var(--muted);font-size:.875rem}
+h1{font-size:1.75rem;line-height:1.2;margin:28px 0 8px;letter-spacing:-.01em}
+h2{font-size:1.15rem;margin:44px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line);scroll-margin-top:16px}
+h2 .count{color:var(--muted);font-weight:500;margin-left:8px}
+h3{font-size:1rem;margin:16px 0 6px}
+p{margin:8px 0}
+a{color:var(--info);text-underline-offset:2px}
+.muted{color:var(--muted)}
+code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:.875rem}
+code{background:var(--code);padding:.1em .35em;border-radius:4px;word-break:break-word}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow:auto;margin:8px 0;line-height:1.45}
+pre code{background:none;padding:0}
+blockquote{margin:8px 0;padding:10px 16px;border-left:4px solid var(--line);background:var(--surface);border-radius:0 8px 8px 0;white-space:pre-wrap}
+blockquote.request{border-left-color:var(--sun)}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;font-size:.8125rem;font-weight:600;white-space:nowrap;line-height:1.5}
+.badge .sym{font-weight:700}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.info{color:var(--info)}
+.badge.ok{background:var(--ok-bg)}.badge.warn{background:var(--warn-bg)}.badge.bad{background:var(--bad-bg)}.badge.info{background:var(--info-bg)}
+.verdict{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin:10px 0 4px}
+.verdict .badge{font-size:.95rem;padding:5px 14px;letter-spacing:.04em}
+.banner{background:var(--warn-bg);color:var(--ink);border:2px solid var(--warn);border-radius:10px;padding:12px 16px;margin:16px 0 0;overflow-wrap:anywhere}
+.banner strong{color:var(--warn);text-transform:uppercase;letter-spacing:.04em;margin-right:6px}
+.outcome{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:22px 0 0;padding:0;list-style:none}
+.outcome li{margin:0}
+.outcome a{display:block;height:100%;text-decoration:none;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--line);border-radius:10px;padding:14px 16px}
+.outcome a:hover{border-color:var(--muted)}
+.outcome li.ok a{border-top-color:var(--ok)}.outcome li.warn a{border-top-color:var(--warn)}.outcome li.bad a{border-top-color:var(--bad)}.outcome li.info a{border-top-color:var(--info)}
+.outcome .n{display:block;font-size:2rem;font-weight:680;line-height:1.1;font-variant-numeric:tabular-nums}
+.outcome .l{display:block;font-weight:600;margin-top:2px}
+.outcome .d{display:block;color:var(--muted);font-size:.8125rem;margin-top:2px}
+.stats{display:flex;flex-wrap:wrap;gap:6px 22px;margin:16px 0 0;padding:0;list-style:none;color:var(--muted);font-size:.875rem}
+.stats strong{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:650}
+.stats strong.bad{color:var(--bad)}
+nav.toc{margin:22px 0 0;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:.875rem}
+nav.toc ul{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0;list-style:none}
+nav.toc a{text-decoration:none}nav.toc a:hover{text-decoration:underline}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin:12px 0}
+.card.next{border-left:4px solid var(--sun)}
+.card.next ol{margin:4px 0;padding-left:22px}.card.next li{margin:6px 0}
+ul.plain,ol.plain{margin:6px 0;padding-left:22px}
+ul.plain li,ol.plain li{margin:4px 0}
+ul.ledger{list-style:none;margin:8px 0;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+ul.ledger li{display:grid;grid-template-columns:3em 1fr auto;gap:2px 12px;align-items:baseline;padding:10px 16px;border-top:1px solid var(--line)}
+ul.ledger li:first-child{border-top:0}
+ul.ledger .id{font-weight:650}
+ul.ledger .t{font-weight:600}
+ul.ledger .why{grid-column:2/4;color:var(--muted);font-size:.875rem}
+article.rej{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:10px;padding:14px 18px;margin:12px 0}
+article.rej h3{margin:0 0 2px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+article.rej .req{color:var(--muted);font-size:.875rem;margin:0 0 6px}
+article.rej dl{margin:8px 0 0;display:grid;grid-template-columns:minmax(100px,130px) 1fr;gap:8px 14px}
+article.rej dt{color:var(--muted);font-size:.875rem}
+article.rej dd{margin:0;min-width:0}
+article.rej blockquote{margin:0;padding:6px 12px}
+ul.caught{margin:0;padding:0;list-style:none}ul.caught li{margin:0 0 6px}
+details.req{background:var(--surface);border:1px solid var(--line);border-radius:10px;margin:10px 0;scroll-margin-top:16px}
+details.req>summary{cursor:pointer;padding:12px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;list-style:none;border-radius:10px}
+details.req>summary::-webkit-details-marker{display:none}
+details.req>summary::before{content:"+";width:1ch;color:var(--muted);font-family:ui-monospace,Menlo,Consolas,monospace}
+details.req[open]>summary::before{content:"-"}
+details.req>summary .id{font-weight:650;color:var(--muted)}
+details.req>summary .t{font-weight:600;flex:1 1 240px}
+details.req .body{padding:2px 18px 16px;border-top:1px solid var(--line)}
+details.req:target{border-color:var(--sun)}
+.why{color:var(--muted);margin:10px 0}
+dl.kv{display:grid;grid-template-columns:minmax(120px,170px) 1fr;gap:6px 14px;margin:12px 0}
+dl.kv dt{color:var(--muted);font-size:.875rem}
+dl.kv dd{margin:0;min-width:0}
+ol.evidence{list-style:none;margin:6px 0;padding:0}
+ol.evidence li{display:grid;grid-template-columns:4.6em 1fr;gap:2px 10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line)}
+ol.evidence li:first-child{border-top:0}
+ol.evidence .what{min-width:0}
+ol.evidence .s{display:block;color:var(--muted);font-size:.875rem}
+.tablewrap{overflow-x:auto;margin:8px 0}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.8125rem}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+details.sub>summary{cursor:pointer;color:var(--info);margin:8px 0}
+pre.diff{max-height:480px}
+pre.diff .a{background:var(--add);display:block}
+pre.diff .d{background:var(--del);display:block}
+pre.diff .h{color:var(--info);display:block}
+button{font:inherit;font-size:.8125rem;color:var(--ink);background:var(--surface);border:1px solid var(--muted);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{background:var(--code)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px;border-radius:4px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+footer.page{margin-top:48px;padding:16px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:.8125rem}
+footer.page p{margin:4px 0}
+.creator{display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-top:14px}
+.creator img{width:28px;height:28px;border-radius:7px;display:block}
+.creator a{color:var(--muted)}.creator a:hover{color:var(--ink)}
+.creator .by{color:var(--ink);font-weight:600}
+.skip{position:absolute;left:-999px}
+.skip:focus{left:12px;top:12px;background:var(--surface);padding:8px 12px;border-radius:6px;z-index:2}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:600px){.wrap{padding:0 14px}header.top .meta{display:none}dl.kv,article.rej dl{grid-template-columns:1fr;gap:2px 0}dl.kv dd,article.rej dd{margin-bottom:8px}h1{font-size:1.45rem}.outcome{grid-template-columns:1fr 1fr;gap:8px}.outcome a{padding:10px 12px}.outcome .n{font-size:1.6rem}ul.ledger li{grid-template-columns:2.4em 1fr;padding:10px 12px}ul.ledger li .badge{grid-column:2;justify-self:start}ul.ledger .why{grid-column:2}details.req>summary{padding:12px}details.req .body{padding:2px 12px 14px}article.rej{padding:12px 14px}th,td{padding:6px}table.stack,table.stack tbody{display:block}table.stack thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}table.stack tr{display:block;padding:6px 0;border-bottom:1px solid var(--line)}table.stack td{display:flow-root;padding:3px 0 3px 7.5em;border:0;text-align:left}table.stack td::before{content:attr(data-label);float:left;width:7em;margin-left:-7.5em;color:var(--muted);font-size:.8125rem}table.stack td:empty{display:none}}
+@media print{:root{--bg:#fff;--surface:#fff;--code:#f4f4f4;--line:#ccc}body{font-size:10.5pt}nav.toc,.toolbar,button,.skip,.top-link{display:none}.wrap{max-width:none;padding:0}h2{break-after:avoid}details.req,article.rej,.outcome li,ul.ledger li,ol.evidence li{break-inside:avoid}.outcome{grid-template-columns:repeat(4,1fr)}a{color:inherit}pre,pre.diff{max-height:none;overflow:visible;white-space:pre-wrap}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body><div id="top"></div>
+<a class="skip" href="#main">Skip to the report</a>
+<div class="wrap">
+<header class="top"><svg class="logo" viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><path d="M17 20 6 33l11 13" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M47 20l11 13-11 13" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 44a13 13 0 0 1 26 0z" fill="var(--sun)"/><path d="M26.5 37.5l4 4 7.5-8.5" fill="none" stroke="var(--sun-ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 48h34" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><div><div class="name">CodeByMorning</div><div class="sub">Morning report</div></div><div class="meta">repo<br>2026-12-18 18:49</div></header>
+<main id="main" tabindex="-1">
+<h1>Good evening.</h1>
+<div class="verdict"><span class="badge warn"><span class="sym" aria-hidden="true">!</span>NEEDS ATTENTION</span><span>0 of 3 requirements are verified. The rest need you.</span></div>
+<ul class="outcome" aria-label="Outcome at a glance"><li class="info"><a href="#h-ledger"><span class="n">0/3</span><span class="l"><span aria-hidden="true">• </span>Verified</span><span class="d">3 more partially verified</span></a></li><li class="info"><a href="#h-ledger"><span class="n">0</span><span class="l"><span aria-hidden="true">• </span>False &quot;done&quot; claims caught</span><span class="d">no claim was refused</span></a></li><li class="info"><a href="#h-ledger"><span class="n">0</span><span class="l"><span aria-hidden="true">• </span>Blocked</span><span class="d">nothing is stuck</span></a></li><li class="warn"><a href="#h-attention"><span class="n">3</span><span class="l"><span aria-hidden="true">! </span>Need your attention</span><span class="d">decisions and human checks</span></a></li></ul>
+<ul class="stats" aria-label="Session figures"><li><strong>2m 59s</strong> productive</li><li><strong>13</strong> tests passed</li><li><strong>10</strong> new tests (net)</li><li><strong>0</strong> new failures</li><li><strong>0</strong> pre-existing failures</li><li><strong>2</strong> files changed <span class="mono">+168 / -2</span></li><li><strong>0</strong> critical issues</li></ul>
+<nav class="toc" aria-label="On this page"><ul><li><a href="#h-next">Next actions</a></li><li><a href="#h-request">Request</a></li><li><a href="#h-ledger">Outcome</a></li><li><a href="#h-attention">Needs you</a></li><li><a href="#h-req">Evidence</a></li><li><a href="#h-ba">Before and after</a></li><li><a href="#h-rev">Review</a></li><li><a href="#h-files">Files</a></li><li><a href="#h-repro">Reproduce</a></li><li><a href="#h-lim">Limitations</a></li><li><a href="#h-session">Session</a></li></ul></nav>
+<section aria-labelledby="h-next"><h2 id="h-next">Next actions</h2><div class="card next"><ol><li>Review the branch: git diff main...cbm/tocsv-rows-in-src-export-js-1ca7</li><li>Open a pull request when you are satisfied: cbm pr</li></ol></div></section>
+<section aria-labelledby="h-request"><h2 id="h-request">What was requested</h2><blockquote class="request">toCsv(rows) in src/export.js produces broken CSV when a description contains a comma, a double quote or a line break: the output has the wrong number of columns or rows when a spreadsheet reads it. Make toCsv write valid CSV (RFC 4180: wrap such a field in double quotes and double every quote inside it) so that every value reads back exactly. Keep the function name and its signature, the header, the LF line endings, and the output for simple rows exactly as they are now. Add tests for commas, quotes and line breaks.</blockquote></section>
+<section aria-labelledby="h-ledger"><h2 id="h-ledger">Outcome by requirement</h2><ul class="ledger"><li><span class="id"><a href="#req-R1">R1</a></span><span class="t">toCsv quotes fields that contain a comma, double quote or line break (RFC 4180)</span><span class="badge warn"><span class="sym" aria-hidden="true">!</span>Partially verified</span><span class="why">Automated checks passed; 1 step need a human.</span></li><li><span class="id"><a href="#req-R2">R2</a></span><span class="t">Keep the existing contract and output for simple rows</span><span class="badge warn"><span class="sym" aria-hidden="true">!</span>Partially verified</span><span class="why">Automated checks passed; 1 step need a human.</span></li><li><span class="id"><a href="#req-R3">R3</a></span><span class="t">Add tests for commas, quotes and line breaks</span><span class="badge warn"><span class="sym" aria-hidden="true">!</span>Partially verified</span><span class="why">Automated checks passed; 1 step need a human.</span></li></ul></section>
+<section aria-labelledby="h-attention"><h2 id="h-attention">Needs your attention<span class="count">3</span></h2><div class="card"><ul class="plain"><li>R1 needs a human check: Reviewer reads src/export.js and confirms the escaping rule: wrap the field in double quotes when it contains , &quot; \n or \r, and replace each &quot; with &quot;&quot;</li><li>R2 needs a human check: Reviewer confirms in the diff that the three existing test cases were not edited or removed, and that the toCsv signature and COLUMNS export are unchanged</li><li>R3 needs a human check: Reviewer confirms the new tests cover all three cases (comma, double quote, line break) and assert exact output strings</li></ul></div></section>
+<section aria-labelledby="h-req"><h2 id="h-req">Requirements and evidence</h2><div class="toolbar"><button type="button" data-toggle="open">Expand all</button><button type="button" data-toggle="close">Collapse all</button></div><details class="req" id="req-R1" open><summary><span class="id">R1</span><span class="t">toCsv quotes fields that contain a comma, double quote or line break (RFC 4180)</span><span class="badge warn"><span class="sym" aria-hidden="true">!</span>Partially verified</span></summary><div class="body"><p class="why">Automated checks passed; 1 step need a human.</p><dl class="kv"><dt>From the request</dt><dd>toCsv(rows) in src/export.js produces broken CSV when a description contains a comma, a double quote or a line break: the output has the wrong number of columns or rows when a spreadsheet reads it. Make toCsv write valid CSV (RFC 4180: wrap such a field in double quotes and double every quote inside it) so that every value reads back exactly.</dd><dt>Priority</dt><dd>must</dd><dt>Acceptance criteria</dt><dd><ul class="plain"><li>A field whose text contains a comma is written wrapped in double quotes, e.g. {date:&#39;2026-01-05&#39;, description:&#39;Lunch, team&#39;, amount:20} gives the line 2026-01-05,&quot;Lunch, team&quot;,20</li><li>A field whose text contains a double quote is wrapped in double quotes and each inner quote is doubled, e.g. description &#39;He said &quot;hi&quot;&#39; is written as &quot;He said &quot;&quot;hi&quot;&quot;&quot;</li><li>A field whose text contains a line feed (\n) or carriage return (\r) is wrapped in double quotes, and the line break is kept exactly as it is inside the quotes</li><li>The quoting is applied to the text produced by String(value ?? &#39;&#39;), so it works for every column (date, description, amount), not only description</li><li>When the output is read by an RFC 4180 parser, every row has exactly 3 fields and each field equals String(original value ?? &#39;&#39;) exactly, including embedded commas, quotes, \n, \r and \r\n</li></ul></dd><dt>Verification method</dt><dd><ul class="plain"><li><code>node --test tests/export.test.js</code></li><li>Human check: Reviewer reads src/export.js and confirms the escaping rule: wrap the field in double quotes when it contains , &quot; \n or \r, and replace each &quot; with &quot;&quot;</li></ul></dd><dt>Attempts</dt><dd>1</dd><dt>Agent's claim</dt><dd>complete. <span class="muted">I added an escapeField helper to src/export.js. It wraps a field in double quotes when the field contains a comma, a double quote, \n or \r, and it doubles every quote inside. toCsv now runs it on String(value ?? &#39;&#39;) for every column, so simple rows come out exactly as before. I added tests in tests/export.test.js for commas, quotes, line breaks and quoting in all three columns, plus a round-trip check through a small RFC 4180 parser. node --test tests/export.test.js and npm test both pass, 8 out of 8.</span></dd><dt>Files</dt><dd><code>src/export.js</code> <code>tests/export.test.js</code></dd><dt>Commits</dt><dd><code>f5f595bc</code></dd><dt>Remaining risk</dt><dd>If the trigger set leaves out a lone carriage return (\r), values containing \r would still split rows in some spreadsheet readers.</dd></dl><h3>Evidence <span class="muted">(4, oldest first)</span></h3><ol class="evidence"><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>node --test tests/export.test.js</code> <a href="#log-1">log<span class="vh"> for R1 evidence 1</span></a><span class="s">Run the toCsv test file, which must include tests for a comma, a double quote and a line break in a description (see R3): 8 passed, 0 failed</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>npm test</code> <a href="#log-2">log<span class="vh"> for R1 evidence 2</span></a><span class="s">Tests: 8 passed, 0 failed: no regressions</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>node --test tests/export.test.js</code> <a href="#log-3">log<span class="vh"> for R1 evidence 3</span></a><span class="s">Final re-check: Run the toCsv test file, which must include tests for a comma, a double quote and a line break in a description (see R3): 13 passed, 0 failed</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what">review<span class="s">Independent review (approve): escapeField in src/export.js:8-13 runs on String(row[column] ?? &#39;&#39;) for every column. It quotes a field when it contains a comma, a double quote, \n or \r, doubles each inner quote, and leaves line breaks untouched. The round-trip test reads back commas, quotes, \n, \r, \r\n, null and empty values through an RFC 4180 parser, and every row has exactly 3 fields.</span></span></li></ol><details class="sub"><summary>Show the change</summary><pre class="diff"><code><span class="h">diff --git a/src/export.js b/src/export.js</span>index 32ebb2e..2dcae6e 100644
+--- a/src/export.js
++++ b/src/export.js
+<span class="h">@@ -1,14 +1,25 @@</span> /** The columns of an expense export, in order. */
+ export const COLUMNS = [&#39;date&#39;, &#39;description&#39;, &#39;amount&#39;];
+ 
+<span class="a">+/**</span><span class="a">+ * Escape one CSV field per RFC 4180: if the text contains a comma, double quote,</span><span class="a">+ * line feed or carriage return, wrap it in double quotes and double each inner quote.</span><span class="a">+ */</span><span class="a">+function escapeField(text) {</span><span class="a">+  if (/[&quot;,\n\r]/.test(text)) {</span><span class="a">+    return `&quot;${text.replace(/&quot;/g, &#39;&quot;&quot;&#39;)}&quot;`;</span><span class="a">+  }</span><span class="a">+  return text;</span><span class="a">+}</span><span class="a">+</span> /**
+  * Turn expense rows into CSV text for spreadsheet import: a header line, then one line per row.
+<span class="d">- * A missing value is written as an empty field.</span><span class="a">+ * A missing value is written as an empty field. Fields are quoted per RFC 4180 when needed.</span>  */
+ export function toCsv(rows) {
+   const lines = [COLUMNS.join(&#39;,&#39;)];
+   for (const row of rows) {
+<span class="d">-    lines.push(COLUMNS.map((column) =&gt; String(row[column] ?? &#39;&#39;)).join(&#39;,&#39;));</span><span class="a">+    lines.push(COLUMNS.map((column) =&gt; escapeField(String(row[column] ?? &#39;&#39;))).join(&#39;,&#39;));</span>   }
+   return `${lines.join(&#39;\n&#39;)}\n`;
+ }
+<span class="h">diff --git a/tests/export.test.js b/tests/export.test.js</span>index ede3f41..1912982 100644
+--- a/tests/export.test.js
++++ b/tests/export.test.js
+<span class="h">@@ -17,3 +17,107 @@ test(&#39;writes a missing value as an empty field&#39;, () =&gt; {</span> test(&#39;an empty list is just the header&#39;, () =&gt; {
+   assert.equal(toCsv([]), &#39;date,description,amount\n&#39;);
+ });
+<span class="a">+</span><span class="a">+/** Minimal RFC 4180 parser used to check that toCsv output reads back exactly. */</span><span class="a">+function parseCsv(text) {</span><span class="a">+  const records = [];</span><span class="a">+  let record = [];</span><span class="a">+  let field = &#39;&#39;;</span><span class="a">+  let inQuotes = false;</span><span class="a">+  let i = 0;</span><span class="a">+  while (i &lt; text.length) {</span><span class="a">+    const ch = text[i];</span><span class="a">+    if (inQuotes) {</span><span class="a">+      if (ch === &#39;&quot;&#39;) {</span><span class="a">+        if (text[i + 1] === &#39;&quot;&#39;) {</span><span class="a">+          field += &#39;&quot;&#39;;</span><span class="a">+          i += 2;</span><span class="a">+          continue;</span><span class="a">+        }</span><span class="a">+        inQuotes = false;</span><span class="a">+        i += 1;</span><span class="a">+        continue;</span><span class="a">+      }</span><span class="a">+      field += ch;</span><span class="a">+      i += 1;</span><span class="a">+      continue;</span><span class="a">+    }</span><span class="a">+    if (ch === &#39;&quot;&#39;) {</span><span class="a">+      assert.equal(field, &#39;&#39;, &#39;a quote may only open a field&#39;);</span><span class="a">+      inQuotes = true;</span><span class="a">+      i += 1;</span><span class="a">+    } else if (ch === &#39;,&#39;) {</span><span class="a">+      record.push(field);</span><span class="a">+      field = &#39;&#39;;</span><span class="a">+      i += 1;</span><span class="a">+    } else if (ch === &#39;\n&#39; || ch === &#39;\r&#39;) {</span><span class="a">+      record.push(field);</span><span class="a">+      records.push(record);</span><span class="a">+      record = [];</span><span class="a">+      field = &#39;&#39;;</span><span class="a">+      i += ch === &#39;\r&#39; &amp;&amp; text[i + 1] === &#39;\n&#39; ? 2 : 1;</span><span class="a">+    } else {</span><span class="a">+      field += ch;</span><span class="a">+      i += 1;</span><span class="a">+    }</span><span class="a">+  }</span><span class="a">+  assert.equal(inQuotes, false, &#39;unterminated quoted field&#39;);</span><span class="a">+  if (field !== &#39;&#39; || record.length &gt; 0) {</span><span class="a">+    record.push(field);</span><span class="a">+    records.push(record);</span><span class="a">+  }</span><span class="a">+  return records;</span><span class="a">+}</span><span class="a">+</span><span class="a">+test(&#39;quotes a field that contains a comma&#39;, () =&gt; {</span><span class="a">+  const csv = toCsv([{ date: &#39;2026-01-05&#39;, description: &#39;Lunch, team&#39;, amount: 20 }]);</span><span class="a">+  assert.equal(csv, &#39;date,description,amount\n2026-01-05,&quot;Lunch, team&quot;,20\n&#39;);</span><span class="a">+});</span><span class="a">+</span><span class="a">+test(&#39;quotes a field that contains a double quote and doubles the inner quotes&#39;, () =&gt; {</span><span class="a">+  const csv = toCsv([{ date: &#39;2026-01-06&#39;, description: &#39;He said &quot;hi&quot;&#39;, amount: 5 }]);</span><span class="a">+  assert.equal(csv, &#39;date,description,amount\n2026-01-06,&quot;He said &quot;&quot;hi&quot;&quot;&quot;,5\n&#39;);</span><span class="a">+});</span><span class="a">+</span><span class="a">+test(&#39;quotes a field that contains a line break and keeps the break as is&#39;, () =&gt; {</span><span class="a">+  const csv = toCsv([</span><span class="a">+    { date: &#39;2026-01-07&#39;, description: &#39;a\nb&#39;, amount: 1 },</span><span class="a">+    { date: &#39;2026-01-08&#39;, description: &#39;c\rd&#39;, amount: 2 },</span><span class="a">+    { date: &#39;2026-01-09&#39;, description: &#39;e\r\nf&#39;, amount: 3 },</span><span class="a">+  ]);</span><span class="a">+  assert.equal(</span><span class="a">+    csv,</span><span class="a">+    &#39;date,description,amount\n2026-01-07,&quot;a\nb&quot;,1\n2026-01-08,&quot;c\rd&quot;,2\n2026-01-09,&quot;e\r\nf&quot;,3\n&#39;,</span><span class="a">+  );</span><span class="a">+});</span><span class="a">+</span><span class="a">+test(&#39;quoting applies to every column, not only description&#39;, () =&gt; {</span><span class="a">+  const csv = toCsv([{ date: &#39;5 Jan, 2026&#39;, description: &#39;x&#39;, amount: &#39;1,5&#39; }]);</span><span class="a">+  assert.equal(csv, &#39;date,description,amount\n&quot;5 Jan, 2026&quot;,x,&quot;1,5&quot;\n&#39;);</span><span class="a">+});</span><span class="a">+</span><span class="a">+test(&#39;every value reads back exactly with an RFC 4180 parser&#39;, () =&gt; {</span><span class="a">+  const rows = [</span><span class="a">+    { date: &#39;2026-01-02&#39;, description: &#39;Coffee&#39;, amount: 3.5 },</span><span class="a">+    { date: &#39;2026-01-05&#39;, description: &#39;Lunch, team&#39;, amount: 20 },</span><span class="a">+    { date: &#39;2026-01-06&#39;, description: &#39;He said &quot;hi&quot;&#39;, amount: 5 },</span><span class="a">+    { date: &#39;2026-01-07&#39;, description: &#39;line1\nline2&#39;, amount: 1 },</span><span class="a">+    { date: &#39;2026-01-08&#39;, description: &#39;cr\rhere&#39;, amount: 2 },</span><span class="a">+    { date: &#39;2026-01-09&#39;, description: &#39;crlf\r\nhere&#39;, amount: 3 },</span><span class="a">+    { date: &#39;&quot;q&quot;,d&#39;, description: &#39;,&quot;\r\n,&quot;&quot;&#39;, amount: &#39;\n&#39; },</span><span class="a">+    { date: &#39;2026-01-10&#39;, amount: null },</span><span class="a">+    { date: &#39;2026-01-11&#39;, description: &#39;&#39;, amount: 0 },</span><span class="a">+  ];</span><span class="a">+  const records = parseCsv(toCsv(rows));</span><span class="a">+  assert.deepEqual(records[0], [&#39;date&#39;, &#39;description&#39;, &#39;amount&#39;]);</span><span class="a">+  assert.equal(records.length, rows.length + 1);</span><span class="a">+  rows.forEach((row, index) =&gt; {</span><span class="a">+    const record = records[index + 1];</span><span class="a">+    assert.equal(record.length, 3);</span><span class="a">+    assert.deepEqual(record, [</span><span class="a">+      String(row.date ?? &#39;&#39;),</span><span class="a">+      String(row.description ?? &#39;&#39;),</span><span class="a">+      String(row.amount ?? &#39;&#39;),</span><span class="a">+    ]);</span><span class="a">+  });</span><span class="a">+});</span>
+</code></pre></details></div></details>
+<details class="req" id="req-R2" open><summary><span class="id">R2</span><span class="t">Keep the existing contract and output for simple rows</span><span class="badge warn"><span class="sym" aria-hidden="true">!</span>Partially verified</span></summary><div class="body"><p class="why">Automated checks passed; 1 step need a human.</p><dl class="kv"><dt>From the request</dt><dd>Keep the function name and its signature, the header, the LF line endings, and the output for simple rows exactly as they are now.</dd><dt>Priority</dt><dd>must</dd><dt>Acceptance criteria</dt><dd><ul class="plain"><li>src/export.js still exports a function named toCsv that takes a single rows parameter, and COLUMNS is still exported unchanged as [&#39;date&#39;,&#39;description&#39;,&#39;amount&#39;]</li><li>The header line is still exactly date,description,amount and is never quoted</li><li>Records are still separated by \n (LF), not \r\n, and the output still ends with a single trailing \n</li><li>Fields without a comma, double quote, \n or \r are written without quotes, byte for byte as before: the three existing tests in tests/export.test.js pass unchanged (simple rows, a missing value as an empty field, an empty list giving only the header)</li><li>The README example output &#39;date,description,amount\n2026-01-02,Coffee,3.5\n&#39; is still correct</li></ul></dd><dt>Verification method</dt><dd><ul class="plain"><li><code>node --test tests/export.test.js</code></li><li><code>npm test</code></li><li>Human check: Reviewer confirms in the diff that the three existing test cases were not edited or removed, and that the toCsv signature and COLUMNS export are unchanged</li></ul></dd><dt>Attempts</dt><dd>1</dd><dt>Agent's claim</dt><dd>complete. <span class="muted">`src/export.js` already met R2 after the R1 change, so I left it unchanged. The toCsv(rows) signature, the COLUMNS export, the unquoted header, LF line endings with a single trailing LF, and the output for simple rows are all the same as before. I only appended four tests to tests/export.test.js: one for the export contract (function name, one parameter, COLUMNS value), one for the unquoted header and LF-only endings with one trailing LF, one for the README example, and one checking that fields with spaces and punctuation other than comma or quote stay unquoted. The three original tests were not edited, and `node --test tests/export.test.js` and `npm test` both pass 12 of 12.</span></dd><dt>Files</dt><dd><code>tests/export.test.js</code></dd><dt>Commits</dt><dd><code>56ca7bb1</code></dd><dt>Remaining risk</dt><dd>Over-quoting (e.g. quoting every field or fields that only contain spaces) would break the requirement that simple rows give byte-identical output.</dd></dl><h3>Evidence <span class="muted">(6, oldest first)</span></h3><ol class="evidence"><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>node --test tests/export.test.js</code> <a href="#log-4">log<span class="vh"> for R2 evidence 1</span></a><span class="s">The existing tests (left unmodified) and the new tests pass: 12 passed, 0 failed</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>npm test</code> <a href="#log-5">log<span class="vh"> for R2 evidence 2</span></a><span class="s">Full project check still passes: 12 passed, 0 failed</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>npm test</code> <a href="#log-6">log<span class="vh"> for R2 evidence 3</span></a><span class="s">Tests: 12 passed, 0 failed: no regressions</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>node --test tests/export.test.js</code> <a href="#log-7">log<span class="vh"> for R2 evidence 4</span></a><span class="s">Final re-check: The existing tests (left unmodified) and the new tests pass: 13 passed, 0 failed</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>npm test</code> <a href="#log-8">log<span class="vh"> for R2 evidence 5</span></a><span class="s">Final re-check: Full project check still passes: 13 passed, 0 failed</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what">review<span class="s">Independent review (approve): toCsv(rows) keeps its name, its single parameter and the export; COLUMNS is unchanged. The header is still COLUMNS.join(&#39;,&#39;) and is never quoted, records are still joined with &#39;\n&#39; with one trailing &#39;\n&#39;, and fields without special characters come back unchanged. The three original tests are unchanged, and a test checks the README example output.</span></span></li></ol><details class="sub"><summary>Show the change</summary><pre class="diff"><code><span class="h">diff --git a/tests/export.test.js b/tests/export.test.js</span>index 1912982..425bfb9 100644
+--- a/tests/export.test.js
++++ b/tests/export.test.js
+<span class="h">@@ -121,3 +121,34 @@ test(&#39;every value reads back exactly with an RFC 4180 parser&#39;, () =&gt; {</span>     ]);
+   });
+ });
+<span class="a">+</span><span class="a">+test(&#39;keeps the exported contract: toCsv(rows) and COLUMNS&#39;, async () =&gt; {</span><span class="a">+  const mod = await import(&#39;../src/export.js&#39;);</span><span class="a">+  assert.equal(typeof mod.toCsv, &#39;function&#39;);</span><span class="a">+  assert.equal(mod.toCsv.name, &#39;toCsv&#39;);</span><span class="a">+  assert.equal(mod.toCsv.length, 1);</span><span class="a">+  assert.deepEqual(mod.COLUMNS, [&#39;date&#39;, &#39;description&#39;, &#39;amount&#39;]);</span><span class="a">+});</span><span class="a">+</span><span class="a">+test(&#39;the header is never quoted and records use LF with one trailing LF&#39;, () =&gt; {</span><span class="a">+  const csv = toCsv([</span><span class="a">+    { date: &#39;2026-01-02&#39;, description: &#39;Coffee&#39;, amount: 3.5 },</span><span class="a">+    { date: &#39;2026-01-05&#39;, description: &#39;Lunch, team&#39;, amount: 20 },</span><span class="a">+  ]);</span><span class="a">+  assert.ok(csv.startsWith(&#39;date,description,amount\n&#39;));</span><span class="a">+  assert.ok(!csv.includes(&#39;\r&#39;));</span><span class="a">+  assert.ok(csv.endsWith(&#39;\n&#39;));</span><span class="a">+  assert.ok(!csv.endsWith(&#39;\n\n&#39;));</span><span class="a">+});</span><span class="a">+</span><span class="a">+test(&#39;the README example output is still correct&#39;, () =&gt; {</span><span class="a">+  assert.equal(</span><span class="a">+    toCsv([{ date: &#39;2026-01-02&#39;, description: &#39;Coffee&#39;, amount: 3.5 }]),</span><span class="a">+    &#39;date,description,amount\n2026-01-02,Coffee,3.5\n&#39;,</span><span class="a">+  );</span><span class="a">+});</span><span class="a">+</span><span class="a">+test(&#39;simple fields with spaces and other punctuation are written unquoted&#39;, () =&gt; {</span><span class="a">+  const csv = toCsv([{ date: &#39;2026-01-12&#39;, description: &quot;Bob&#39;s taxi; 50% off (tip)&quot;, amount: -7.25 }]);</span><span class="a">+  assert.equal(csv, &quot;date,description,amount\n2026-01-12,Bob&#39;s taxi; 50% off (tip),-7.25\n&quot;);</span><span class="a">+});</span>
+</code></pre></details></div></details>
+<details class="req" id="req-R3" open><summary><span class="id">R3</span><span class="t">Add tests for commas, quotes and line breaks</span><span class="badge warn"><span class="sym" aria-hidden="true">!</span>Partially verified</span></summary><div class="body"><p class="why">Automated checks passed; 1 step need a human.</p><dl class="kv"><dt>From the request</dt><dd>Add tests for commas, quotes and line breaks.</dd><dt>Priority</dt><dd>must, depends on <a href="#req-R1">R1</a></dd><dt>Acceptance criteria</dt><dd><ul class="plain"><li>tests/export.test.js (node:test + node:assert/strict, as now) has at least one new test where a description contains a comma, and it asserts the exact CSV string</li><li>At least one new test where a description contains double quotes, asserting that the field is quoted and the inner quotes are doubled</li><li>At least one new test where a description contains a line break (\n, and preferably also \r\n), asserting that the field is quoted, the line break is kept, and the record separators stay \n</li><li>The new tests fail against the current (unfixed) src/export.js and pass after R1</li><li>Optionally, a test that parses the output back with a small RFC 4180 reader inside the test and checks that every value comes back exactly as it went in</li></ul></dd><dt>Verification method</dt><dd><ul class="plain"><li><code>node --test tests/export.test.js</code></li><li>Human check: Reviewer confirms the new tests cover all three cases (comma, double quote, line break) and assert exact output strings</li></ul></dd><dt>Attempts</dt><dd>1</dd><dt>Agent's claim</dt><dd>complete. <span class="muted">The R1 commit had already put tests in tests/export.test.js for a comma, for doubled double quotes and for line breaks (\n, \r, \r\n), plus a check that reads the output back with an RFC 4180 parser. Each one compares the exact CSV string, and against the original unquoted toCsv the output would not match. I added one test, &#39;quotes a field mixing comma, double quote and CRLF between plain rows&#39;: it puts all three characters in one description between two plain rows, compares the exact CSV string (so it also checks the \n record separators) and checks that the values read back unchanged. I did not run the new tests against the original src/export.js; the &#39;fail before R1&#39; part comes from reading that file&#39;s code. Both node --test tests/export.test.js and npm test pass all 13 tests.</span></dd><dt>Files</dt><dd><code>tests/export.test.js</code></dd><dt>Commits</dt><dd><code>eb630164</code></dd><dt>Remaining risk</dt><dd>Tests that only check something like &#39;contains a quote&#39; instead of the exact string could pass while the escaping is still wrong.</dd></dl><h3>Evidence <span class="muted">(4, oldest first)</span></h3><ol class="evidence"><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>node --test tests/export.test.js</code> <a href="#log-9">log<span class="vh"> for R3 evidence 1</span></a><span class="s">Run the focused test file: 13 passed, 0 failed</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>npm test</code> <a href="#log-10">log<span class="vh"> for R3 evidence 2</span></a><span class="s">Tests: 13 passed, 0 failed: no regressions</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what"><code>node --test tests/export.test.js</code> <a href="#log-11">log<span class="vh"> for R3 evidence 3</span></a><span class="s">Final re-check: Run the focused test file: 13 passed, 0 failed</span></span></li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Pass</span><span class="what">review<span class="s">Independent review (approve): New node:test tests check the exact CSV string for a comma, for doubled inner quotes, and for \n, \r and \r\n with LF record separators; there is also a round-trip test with a small RFC 4180 reader. The comma, quote and line-break tests would fail against the old unquoted code.</span></span></li></ol><details class="sub"><summary>Show the change</summary><pre class="diff"><code><span class="h">diff --git a/tests/export.test.js b/tests/export.test.js</span>index 425bfb9..a3f1c51 100644
+--- a/tests/export.test.js
++++ b/tests/export.test.js
+<span class="h">@@ -91,6 +91,26 @@ test(&#39;quotes a field that contains a line break and keeps the break as is&#39;, () =</span>   );
+ });
+ 
+<span class="a">+test(&#39;quotes a field mixing comma, double quote and CRLF between plain rows&#39;, () =&gt; {</span><span class="a">+  const csv = toCsv([</span><span class="a">+    { date: &#39;2026-01-13&#39;, description: &#39;Plain&#39;, amount: 1 },</span><span class="a">+    { date: &#39;2026-01-14&#39;, description: &#39;Hotel, &quot;Grand&quot;\r\nroom 2&#39;, amount: 99 },</span><span class="a">+    { date: &#39;2026-01-15&#39;, description: &#39;Plain again&#39;, amount: 2 },</span><span class="a">+  ]);</span><span class="a">+  assert.equal(</span><span class="a">+    csv,</span><span class="a">+    &#39;date,description,amount\n&#39; +</span><span class="a">+      &#39;2026-01-13,Plain,1\n&#39; +</span><span class="a">+      &#39;2026-01-14,&quot;Hotel, &quot;&quot;Grand&quot;&quot;\r\nroom 2&quot;,99\n&#39; +</span><span class="a">+      &#39;2026-01-15,Plain again,2\n&#39;,</span><span class="a">+  );</span><span class="a">+  assert.deepEqual(parseCsv(csv).slice(1), [</span><span class="a">+    [&#39;2026-01-13&#39;, &#39;Plain&#39;, &#39;1&#39;],</span><span class="a">+    [&#39;2026-01-14&#39;, &#39;Hotel, &quot;Grand&quot;\r\nroom 2&#39;, &#39;99&#39;],</span><span class="a">+    [&#39;2026-01-15&#39;, &#39;Plain again&#39;, &#39;2&#39;],</span><span class="a">+  ]);</span><span class="a">+});</span><span class="a">+</span> test(&#39;quoting applies to every column, not only description&#39;, () =&gt; {
+   const csv = toCsv([{ date: &#39;5 Jan, 2026&#39;, description: &#39;x&#39;, amount: &#39;1,5&#39; }]);
+   assert.equal(csv, &#39;date,description,amount\n&quot;5 Jan, 2026&quot;,x,&quot;1,5&quot;\n&#39;);
+
+</code></pre></details></div></details></section>
+<section aria-labelledby="h-ba"><h2 id="h-ba">Before and after</h2><div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Check</th><th scope="col">Command</th><th scope="col">Before the session</th><th scope="col">After</th></tr></thead><tbody><tr><td data-label="Check">Tests</td><td data-label="Command"><code>npm test</code></td><td data-label="Before the session">3 passed, 0 failed</td><td data-label="After"><span class="ok"><span aria-hidden="true">✓ </span>13 passed, 0 failed</span></td></tr></tbody></table></div></section>
+<section aria-labelledby="h-rev"><h2 id="h-rev">Independent review</h2><h3>Round 1</h3><ul class="plain"><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>approve</span> <strong>R1</strong> escapeField in src/export.js:8-13 runs on String(row[column] ?? &#39;&#39;) for every column. It quotes a field when it contains a comma, a double quote, \n or \r, doubles each inner quote, and leaves line breaks untouched. The round-trip test reads back commas, quotes, \n, \r, \r\n, null and empty values through an RFC 4180 parser, and every row has exactly 3 fields.</li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>approve</span> <strong>R2</strong> toCsv(rows) keeps its name, its single parameter and the export; COLUMNS is unchanged. The header is still COLUMNS.join(&#39;,&#39;) and is never quoted, records are still joined with &#39;\n&#39; with one trailing &#39;\n&#39;, and fields without special characters come back unchanged. The three original tests are unchanged, and a test checks the README example output.</li><li><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>approve</span> <strong>R3</strong> New node:test tests check the exact CSV string for a comma, for doubled inner quotes, and for \n, \r and \r\n with LF record separators; there is also a round-trip test with a small RFC 4180 reader. The comma, quote and line-break tests would fail against the old unquoted code.</li><li>Note: I read the code but did not run the tests: this session only had read and search tools.</li><li>Note: No unrelated changes or secrets: only src/export.js and tests/export.test.js changed, and package.json and the README were not touched.</li><li>Note: Minor: the &#39;never quoted&#39; header test only checks startsWith(&#39;date,description,amount\n&#39;), which is enough because the header comes from the constant COLUMNS.</li><li>Note: Two tests in the new block are mislabelled: &#39;keeps the exported contract&#39; and &#39;the header is never quoted…&#39; check R2, not R3. That does no harm.</li></ul></section>
+<section aria-labelledby="h-files"><h2 id="h-files">Files changed<span class="count">2</span></h2><div class="tablewrap"><table class="stack"><thead><tr><th scope="col">File</th><th scope="col">Change</th><th scope="col">+</th><th scope="col">-</th></tr></thead><tbody><tr><td data-label="File"><code>src/export.js</code></td><td data-label="Change">modified</td><td class="num" data-label="+">13</td><td class="num" data-label="-">2</td></tr><tr><td data-label="File"><code>tests/export.test.js</code></td><td data-label="Change">modified</td><td class="num" data-label="+">155</td><td class="num" data-label="-">0</td></tr></tbody></table></div></section>
+<section aria-labelledby="h-cp"><h2 id="h-cp">Checkpoints</h2><ul class="plain"><li><code>f5f595bc</code> Implement R1: toCsv quotes fields that contain a comma, double quote or line break (RFC 4180)</li><li><code>56ca7bb1</code> Implement R2: Keep the existing contract and output for simple rows</li><li><code>eb630164</code> Implement R3: Add tests for commas, quotes and line breaks</li></ul></section>
+<section aria-labelledby="h-repro"><h2 id="h-repro">Reproduce the verification</h2><div class="toolbar"><button type="button" data-copy="repro">Copy commands</button></div><pre><code id="repro">cd &quot;.codebymorning/worktrees/20261218-184644-1ca7&quot;
+npm test
+node --test tests/export.test.js</code></pre></section>
+<section aria-labelledby="h-co"><h2 id="h-co">Your checkout</h2><p><span class="badge ok"><span class="sym" aria-hidden="true">✓</span>Untouched</span> Branch main, commit 9524a88f, and 0 uncommitted files are exactly as they were when the session started.</p></section>
+<section aria-labelledby="h-notes"><h2 id="h-notes">Notes from planning</h2><ul class="plain"><li>The request names the description column, but the RFC 4180 rule applies to any field; the plan applies the same escaping to every column (date and amount too). Nothing changes for normal dates and numbers.</li><li>&#39;Line break&#39; is taken to mean \n, \r and \r\n. Embedded line breaks are kept verbatim inside the quotes (not normalised), so values read back exactly, while the record separators stay LF as requested.</li><li>Fields with only leading or trailing spaces are not quoted. RFC 4180 does not require it, and quoting them would change the current output.</li><li>No dependencies are needed: the project has no dependencies and uses the built-in node:test runner (&#39;npm test&#39; runs &#39;node --test&#39;). Do not add a CSV library.</li><li>README.md does not need to change; its example stays correct.</li></ul></section>
+<section aria-labelledby="h-lim"><h2 id="h-lim">Known limitations</h2><ul class="plain"><li>The worktree isolates your files from the session; it is not a security sandbox for the commands that were run.</li></ul></section>
+<section aria-labelledby="h-session"><h2 id="h-session">Session</h2><div class="tablewrap"><table><thead><tr><th scope="col">Session</th><th scope="col"></th></tr></thead><tbody><tr><td>Session id</td><td><code>20261218-184644-1ca7</code></td></tr><tr><td>Started</td><td>2026-12-18 18:46</td></tr><tr><td>Finished</td><td>2026-12-18 18:49</td></tr><tr><td>Resumed</td><td>0 times</td></tr><tr><td>Branch</td><td><code>cbm/tocsv-rows-in-src-export-js-1ca7</code></td></tr><tr><td>Base</td><td><code>main</code> at <code>9524a88f</code></td></tr><tr><td>Agent</td><td>claude-code</td></tr><tr><td>Agent calls</td><td>5</td></tr></tbody></table></div></section>
+</main>
+<footer class="page"><p>Generated by CodeByMorning 0.1.0 on 2026-12-18 18:49. Every figure comes from recorded session state.</p><p>This file works offline and makes no network requests: no fonts, images or scripts are loaded from anywhere else.</p><p class="top-link"><a href="#main">Back to top</a></p></footer>
+</div>
+<script>
+document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){var t=document.getElementById(b.getAttribute('data-copy'));if(!t||!navigator.clipboard)return;navigator.clipboard.writeText(t.textContent||'').then(function(){var o=b.textContent;b.textContent='Copied';setTimeout(function(){b.textContent=o},1500)})})});
+window.addEventListener('beforeprint',function(){document.querySelectorAll('details').forEach(function(d){d.open=true})});
+document.querySelectorAll('[data-toggle]').forEach(function(b){b.addEventListener('click',function(){var open=b.getAttribute('data-toggle')==='open';document.querySelectorAll('details.req').forEach(function(d){d.open=open})})});
+function openTarget(){var id=decodeURIComponent(location.hash.slice(1));var el=id&&document.getElementById(id);if(!el)return;var d=el.closest('details');while(d){d.open=true;d=d.parentElement&&d.parentElement.closest('details')}}
+window.addEventListener('hashchange',openTarget);openTarget();
+</script>
+<div style="max-width:960px;margin:32px auto;padding:16px"><a href="./">← CodeByMorning</a><h2>Check logs</h2><section id="log-1"><h3>R1-a1-R1.V1.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ node --test tests/export.test.js
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 332ms
+
+✔ writes a header and one line per row (2.2878ms)
+✔ writes a missing value as an empty field (0.1844ms)
+✔ an empty list is just the header (0.165ms)
+✔ quotes a field that contains a comma (0.1864ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.1744ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.1612ms)
+✔ quoting applies to every column, not only description (0.1696ms)
+✔ every value reads back exactly with an RFC 4180 parser (1.7634ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 168.8938
+</pre><a href="#top">Back to report</a></section><section id="log-2"><h3>R1-a1-test.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ npm test
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 1079ms
+
+
+&gt; expense-export@1.0.0 test
+&gt; node --test
+
+✔ writes a header and one line per row (4.9687ms)
+✔ writes a missing value as an empty field (0.365ms)
+✔ an empty list is just the header (0.272ms)
+✔ quotes a field that contains a comma (0.3164ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.3415ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.3228ms)
+✔ quoting applies to every column, not only description (0.231ms)
+✔ every value reads back exactly with an RFC 4180 parser (1.6525ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 233.226
+</pre><a href="#top">Back to report</a></section><section id="log-3"><h3>final-r1-R1-R1.V1.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ node --test tests/export.test.js
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 493ms
+
+✔ writes a header and one line per row (3.4503ms)
+✔ writes a missing value as an empty field (0.4223ms)
+✔ an empty list is just the header (0.8608ms)
+✔ quotes a field that contains a comma (0.5031ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.661ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.5535ms)
+✔ quotes a field mixing comma, double quote and CRLF between plain rows (3.2337ms)
+✔ quoting applies to every column, not only description (0.4435ms)
+✔ every value reads back exactly with an RFC 4180 parser (1.2148ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (1.4085ms)
+✔ the header is never quoted and records use LF with one trailing LF (0.7616ms)
+✔ the README example output is still correct (0.2772ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.3945ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 265.7622
+</pre><a href="#top">Back to report</a></section><section id="log-4"><h3>R2-a1-R2.V1.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ node --test tests/export.test.js
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 286ms
+
+✔ writes a header and one line per row (2.9008ms)
+✔ writes a missing value as an empty field (0.3534ms)
+✔ an empty list is just the header (0.2697ms)
+✔ quotes a field that contains a comma (0.3284ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.5287ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.5137ms)
+✔ quoting applies to every column, not only description (0.3925ms)
+✔ every value reads back exactly with an RFC 4180 parser (3.0094ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (0.906ms)
+✔ the header is never quoted and records use LF with one trailing LF (1.0892ms)
+✔ the README example output is still correct (0.4167ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.2478ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 155.9735
+</pre><a href="#top">Back to report</a></section><section id="log-5"><h3>R2-a1-R2.V2.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ npm test
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 989ms
+
+
+&gt; expense-export@1.0.0 test
+&gt; node --test
+
+✔ writes a header and one line per row (1.2557ms)
+✔ writes a missing value as an empty field (0.1664ms)
+✔ an empty list is just the header (0.1063ms)
+✔ quotes a field that contains a comma (0.1294ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.287ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.278ms)
+✔ quoting applies to every column, not only description (0.2371ms)
+✔ every value reads back exactly with an RFC 4180 parser (2.6874ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (0.9763ms)
+✔ the header is never quoted and records use LF with one trailing LF (0.4014ms)
+✔ the README example output is still correct (0.1205ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.2687ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 173.4626
+</pre><a href="#top">Back to report</a></section><section id="log-6"><h3>R2-a1-test.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ npm test
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 917ms
+
+
+&gt; expense-export@1.0.0 test
+&gt; node --test
+
+✔ writes a header and one line per row (3.3489ms)
+✔ writes a missing value as an empty field (0.6651ms)
+✔ an empty list is just the header (0.4323ms)
+✔ quotes a field that contains a comma (0.3748ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.3569ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.2867ms)
+✔ quoting applies to every column, not only description (0.1903ms)
+✔ every value reads back exactly with an RFC 4180 parser (2.298ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (0.9163ms)
+✔ the header is never quoted and records use LF with one trailing LF (1.0953ms)
+✔ the README example output is still correct (0.4877ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.2838ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 208.0325
+</pre><a href="#top">Back to report</a></section><section id="log-7"><h3>final-r1-R2-R2.V1.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ node --test tests/export.test.js
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 359ms
+
+✔ writes a header and one line per row (3.5393ms)
+✔ writes a missing value as an empty field (0.4434ms)
+✔ an empty list is just the header (0.5753ms)
+✔ quotes a field that contains a comma (0.3493ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.3302ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.4607ms)
+✔ quotes a field mixing comma, double quote and CRLF between plain rows (2.9509ms)
+✔ quoting applies to every column, not only description (0.604ms)
+✔ every value reads back exactly with an RFC 4180 parser (1.0413ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (1.1063ms)
+✔ the header is never quoted and records use LF with one trailing LF (0.6907ms)
+✔ the README example output is still correct (0.2464ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.3727ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 196.968
+</pre><a href="#top">Back to report</a></section><section id="log-8"><h3>final-r1-R2-R2.V2.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ npm test
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 1013ms
+
+
+&gt; expense-export@1.0.0 test
+&gt; node --test
+
+✔ writes a header and one line per row (1.2529ms)
+✔ writes a missing value as an empty field (0.1393ms)
+✔ an empty list is just the header (0.1769ms)
+✔ quotes a field that contains a comma (0.139ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.1277ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.1867ms)
+✔ quotes a field mixing comma, double quote and CRLF between plain rows (0.9483ms)
+✔ quoting applies to every column, not only description (0.16ms)
+✔ every value reads back exactly with an RFC 4180 parser (0.4587ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (0.5349ms)
+✔ the header is never quoted and records use LF with one trailing LF (0.2541ms)
+✔ the README example output is still correct (0.0942ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.1263ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 185.5432
+</pre><a href="#top">Back to report</a></section><section id="log-9"><h3>R3-a1-R3.V1.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ node --test tests/export.test.js
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 356ms
+
+✔ writes a header and one line per row (3.4248ms)
+✔ writes a missing value as an empty field (0.4619ms)
+✔ an empty list is just the header (0.4933ms)
+✔ quotes a field that contains a comma (0.4034ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.4052ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.5464ms)
+✔ quotes a field mixing comma, double quote and CRLF between plain rows (2.4625ms)
+✔ quoting applies to every column, not only description (0.3217ms)
+✔ every value reads back exactly with an RFC 4180 parser (0.8437ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (0.9001ms)
+✔ the header is never quoted and records use LF with one trailing LF (0.4511ms)
+✔ the README example output is still correct (0.1678ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.2152ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 197.7612
+</pre><a href="#top">Back to report</a></section><section id="log-10"><h3>R3-a1-test.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ npm test
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 1037ms
+
+
+&gt; expense-export@1.0.0 test
+&gt; node --test
+
+✔ writes a header and one line per row (3.0863ms)
+✔ writes a missing value as an empty field (0.3125ms)
+✔ an empty list is just the header (0.3364ms)
+✔ quotes a field that contains a comma (0.2667ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.2404ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.2257ms)
+✔ quotes a field mixing comma, double quote and CRLF between plain rows (1.7387ms)
+✔ quoting applies to every column, not only description (0.2941ms)
+✔ every value reads back exactly with an RFC 4180 parser (0.7632ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (1.14ms)
+✔ the header is never quoted and records use LF with one trailing LF (0.6631ms)
+✔ the README example output is still correct (0.2454ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.3174ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 234.2103
+</pre><a href="#top">Back to report</a></section><section id="log-11"><h3>final-r1-R3-R3.V1.log</h3><pre style="white-space:pre-wrap;overflow-wrap:anywhere">$ node --test tests/export.test.js
+# cwd: &lt;worktree&gt;
+# exit: 0
+# duration: 245ms
+
+✔ writes a header and one line per row (2.4686ms)
+✔ writes a missing value as an empty field (0.4155ms)
+✔ an empty list is just the header (0.4055ms)
+✔ quotes a field that contains a comma (0.3736ms)
+✔ quotes a field that contains a double quote and doubles the inner quotes (0.3293ms)
+✔ quotes a field that contains a line break and keeps the break as is (0.3979ms)
+✔ quotes a field mixing comma, double quote and CRLF between plain rows (2.3295ms)
+✔ quoting applies to every column, not only description (0.4351ms)
+✔ every value reads back exactly with an RFC 4180 parser (1.0837ms)
+✔ keeps the exported contract: toCsv(rows) and COLUMNS (1.2615ms)
+✔ the header is never quoted and records use LF with one trailing LF (0.6515ms)
+✔ the README example output is still correct (0.2606ms)
+✔ simple fields with spaces and other punctuation are written unquoted (0.3439ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 130.293
+</pre><a href="#top">Back to report</a></section></div></body>
+</html>

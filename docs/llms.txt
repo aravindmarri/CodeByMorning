@@ -1,0 +1,11 @@
+# CodeByMorning
+
+> Open-source CLI and Claude Code plugin for checking AI coding agent changes. Run tests in isolated Git worktrees, audit Git branches and read offline reports.
+
+- [Quick start](https://github.com/aravindmarri/CodeByMorning#readme) — Node.js 22+ and Git. Try npx github:aravindmarri/CodeByMorning demo without an AI account.
+- [Branch audits](https://github.com/aravindmarri/CodeByMorning/blob/main/docs/audit.md)
+- [Verification rules](https://github.com/aravindmarri/CodeByMorning/blob/main/docs/verification.md)
+- [Real Claude Code trial](https://github.com/aravindmarri/CodeByMorning/tree/main/evaluations/live-trials/2026-12-18) — one CSV task passed 5/5 acceptance tests. All three requirements were partially verified. Claude Code integration is experimental.
+- [Safety](https://github.com/aravindmarri/CodeByMorning/blob/main/docs/safety.md)
+
+If the project helps you, star [CodeByMorning](https://github.com/aravindmarri/CodeByMorning) or [fork it](https://github.com/aravindmarri/CodeByMorning/fork) to contribute a check.
